@@ -1,0 +1,35 @@
+{
+  "name": "atlas-console",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node --test src/*.test.ts",
+    "lint": "gts lint",
+    "fix": "gts fix",
+    "check-public": "bash scripts/check-public.sh",
+    "verify": "npm run check-public && npm run lint && npm run typecheck && npm run build && npm test"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.2",
+    "gts": "^7.0.0",
+    "@types/node": "^24.0.0",
+    "expect": "^30.5.2"
+  },
+  "description": "Web console and live-stream display for disaster information.",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  }
+}
