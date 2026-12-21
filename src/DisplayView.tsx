@@ -47,9 +47,7 @@ import {
 } from './display.ts';
 
 /**
- * ------------------
- * 都道府県形状1件分（/api/v1/console-geo の応答）。
- * ------------------
+ * 💡 都道府県形状1件分（/api/v1/console-geo の応答）。
  */
 interface PrefectureShape {
   name: string;
@@ -58,9 +56,7 @@ interface PrefectureShape {
 }
 
 /**
- * ------------------
- * 情報源1件分（常時表示で使う項目だけ）。
- * ------------------
+ * 🖥️ 情報源1件分（常時表示で使う項目だけ）。
  */
 interface SourceDto {
   id: string;
@@ -68,11 +64,10 @@ interface SourceDto {
   health: string;
 }
 
-/* ------------------
-   URLパラメータ（#/broadcast?voice=0&sound=1&rotate=0&demo=eew）。
+/* 🧪 URLパラメータ（#/broadcast?voice=0&sound=1&rotate=0&demo=eew）。
    OBSブラウザソース側で音声やローテーションを切り替えたり、
    配信前に警報表示と音をテストしたりするための入口。
-   ------------------ */
+ */
 function displayParams(): URLSearchParams {
   const hashQuery = window.location.hash.split('?')[1] ?? '';
   const params = new URLSearchParams(hashQuery);
@@ -147,11 +142,10 @@ function demoEvent(kind: string): EventDto | null {
 const MAP_W = 1000;
 const MAP_H = 780;
 
-/* ------------------
-   差分符号化リングの復号（core の decodeRings と同形式）。
+/* 🔌 差分符号化リングの復号（core の decodeRings と同形式）。
    コンソールはパッケージ境界の都合で core を読めないため、
    形状データは HTTP で受け取り、復号だけここに持つ。
-   ------------------ */
+ */
 function decodeRings(encoded: string): [number, number][][] {
   if (!encoded) return [];
   const rings: [number, number][][] = [];
@@ -178,10 +172,9 @@ function decodeRings(encoded: string): [number, number][][] {
   return rings;
 }
 
-/* ------------------
-   経緯度からSVG座標への投影。東西は中緯度のcosで補正し、
+/* 🗺️ 経緯度からSVG座標への投影。東西は中緯度のcosで補正し、
    範囲が画面いっぱいに収まるよう中央へ寄せる。
-   ------------------ */
+ */
 function projector(range: DisplayRange) {
   const cosLat = Math.cos(
     (((range.minLat + range.maxLat) / 2) * Math.PI) / 180,
@@ -205,11 +198,10 @@ const SEVERITY_COLOR: Record<string, string> = {
   critical: '#ff2d55',
 };
 
-/* ------------------
-   警報音。音声ファイルを持たず WebAudio で鳴らすため、OBS の
+/* 🌋 警報音。音声ファイルを持たず WebAudio で鳴らすため、OBS の
    ブラウザソースでもそのまま配信音声に乗る。緊急地震速報は
    高い音の連打、それ以外は二音のチャイム。
-   ------------------ */
+ */
 let audioCtx: AudioContext | null = null;
 function playAlertSound(event: EventDto): void {
   try {
@@ -242,16 +234,12 @@ function playAlertSound(event: EventDto): void {
     }
   } catch {
     /*
-     * ------------------
-     * 音が出せない環境でも画面表示は続ける。
-     * ------------------
+     * 🖥️ 音が出せない環境でも画面表示は続ける。
      */
   }
 }
 
-/* ------------------
-   時報チャイム。地震ライブ配信の定番として、正時に三音鳴らす。
-   ------------------ */
+/* 🌋 時報チャイム。地震ライブ配信の定番として、正時に三音鳴らす。 */
 function playTimeSignal(): void {
   try {
     audioCtx ??= new AudioContext();
@@ -272,22 +260,18 @@ function playTimeSignal(): void {
     });
   } catch {
     /*
-     * ------------------
-     * 音が出せない環境でも表示は続ける。
-     * ------------------
+     * 🖥️ 音が出せない環境でも表示は続ける。
      */
   }
 }
 
 /**
- * ------------------------------------------------------------------
- * 常時表示モード。プロジェクター等へ全画面で出し続ける想定で、
+ * 🌋 常時表示モード。プロジェクター等へ全画面で出し続ける想定で、
  * 全情報源・全種別を監視し、注目事象へ自動で焦点を合わせ、
  * 状況要約・最新地震・地震リスト・全種別ティッカーを並べる。
  * 新しい重要情報が入ると画面上部で知らせ、読み上げも選べる。
  * broadcast=true は地震ライブ配信向けで、16:9固定・操作UIなし・
  * 警報音ありの OBS ブラウザソース用レイアウトになる。
- * ------------------------------------------------------------------
  */
 export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
   const [events, setEvents] = useState<EventDto[]>([]);
@@ -301,10 +285,8 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
   const params = useMemo(displayParams, []);
   const demo = useMemo(() => demoEvent(params.get('demo') ?? ''), [params]);
   const rotate = params.get('rotate') !== '0';
-  // ------------------
-  // 配信画面の既定は地震ライブ形式（左リスト＋天気図重ね
+  // 🌋 配信画面の既定は地震ライブ形式（左リスト＋天気図重ね
   // 地図＋下部バナー）。従来形式は layout=standard で開く。
-  // ------------------
   const layout = params.get('layout') ?? (broadcast ? 'live' : 'standard');
   const liveLayout = layout === 'live';
   const note = params.get('note') ?? '';
@@ -343,19 +325,16 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
   const goFullscreenRef = useRef<() => Promise<void>>(async () => undefined);
   const openPipRef = useRef<() => Promise<void>>(async () => undefined);
 
-  /* ------------------
-     読み上げと字幕表示をまとめる。音声が聞き取れない視聴者にも
+  /* 🖥️ 読み上げと字幕表示をまとめる。音声が聞き取れない視聴者にも
      内容が伝わるよう、読み上げ文を画面下部へ字幕として出す。
-     ------------------ */
+   */
   const speak = useCallback(
     (text: string, priority = false) => {
       setSubtitle(text);
       if ('speechSynthesis' in window) {
         /*
-         * ------------------
-         * 重要な速報は前の読み上げを止めて割り込む。
+         * 💡 重要な速報は前の読み上げを止めて割り込む。
          * 音声は日本語の自然な声（Nanami等）を優先する。
-         * ------------------
          */
         if (priority) window.speechSynthesis.cancel();
         const utter = new SpeechSynthesisUtterance(speechText(text));
@@ -401,20 +380,18 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
       setQuakeEvents(itemsOf<EventDto>(qk));
       setSources(itemsOf<SourceDto>(src));
       setLoaded(true);
-      /* ------------------
-         新着の重要情報だけを知らせる。初回分は記録のみで、
+      /* 🚀 新着の重要情報だけを知らせる。初回分は記録のみで、
          起動直後に過去分を読み上げたり点滅させたりしない。
-         ------------------ */
+       */
       const alertIds = nextEvents
         .filter(e => e.status === 'active' && severityRankOf(e.severity) >= 3)
         .map(e => e.id);
       if (seenAlertIds.current === null) {
         seenAlertIds.current = new Set(alertIds);
       } else {
-        /* ------------------
-           大バナーと警報音は国内の直近情報だけ。海外災害や
+        /* 🌦️ 大バナーと警報音は国内の直近情報だけ。海外災害や
            古い情報が後から同期されても速報扱いしない。
-           ------------------ */
+         */
         const fresh = nextEvents.find(
           e =>
             e.status === 'active' &&
@@ -425,9 +402,7 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
             !seenAlertIds.current!.has(e.id),
         );
         for (const id of alertIds) seenAlertIds.current.add(id);
-        /* ------------------
-           新着地震は下部テロップで速報する。初回分は記録のみ。
-           ------------------ */
+        /* 🌋 新着地震は下部テロップで速報する。初回分は記録のみ。 */
         const quakeList = itemsOf<EventDto>(qk).filter(isJapanEvent);
         if (seenQuakeIds.current === null) {
           seenQuakeIds.current = new Set(quakeList.map(e => e.id));
@@ -438,10 +413,9 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
           for (const e of quakeList) seenQuakeIds.current.add(e.id);
           if (freshQuake) {
             setTelop(freshQuake);
-            /* ------------------
-               震度3以上は速報モードとして、地図を焦点へ固定し
+            /* 🌋 震度3以上は速報モードとして、地図を焦点へ固定し
                情報パネルを観測点別震度へ寄せる。
-               ------------------ */
+             */
             if (intensityRank(freshQuake.maxIntensity) >= 2) {
               setNationwide(false);
               setPanel(2);
@@ -465,9 +439,7 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
       }
     } catch {
       /*
-       * ------------------
-       * 取得失敗時は前回表示を保ち、次の周期で再取得する。
-       * ------------------
+       * 🚨 取得失敗時は前回表示を保ち、次の周期で再取得する。
        */
     }
   }, []);
@@ -503,9 +475,7 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
       })
       .catch(() => {
         /*
-         * ------------------
-         * 形状が取れなくてもリストと要約は出す。
-         * ------------------
+         * 📋 形状が取れなくてもリストと要約は出す。
          */
       });
     return () => {
@@ -518,10 +488,9 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
     return () => clearInterval(timer);
   }, []);
 
-  /* ------------------
-     情報パネルと地図範囲の自動ローテーション。警報表示中は
+  /* 🌦️ 情報パネルと地図範囲の自動ローテーション。警報表示中は
      地図を焦点へ固定し、視聴者が状況を追えるようにする。
-     ------------------ */
+   */
   useEffect(() => {
     if (!rotate) return;
     const panelTimer = setInterval(() => setPanel(v => v + 1), 18_000);
@@ -545,9 +514,7 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
     return () => clearInterval(timer);
   }, []);
 
-  /* ------------------
-     時報。正時になった瞬間に一度だけ鳴らし、読み上げもする。
-     ------------------ */
+  /* 💡 時報。正時になった瞬間に一度だけ鳴らし、読み上げもする。 */
   useEffect(() => {
     const hour = now.getHours();
     if (lastHourRef.current === null) {
@@ -563,10 +530,9 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
     }
   }, [now]);
 
-  /* ------------------
-     キー操作。T=音声テスト、M=全国/焦点切替、F=全画面、P=PiP、L=地図層切替。
+  /* 🧪 キー操作。T=音声テスト、M=全国/焦点切替、F=全画面、P=PiP、L=地図層切替。
      OBS側で画面を触らずに確認できるようにする。
-     ------------------ */
+   */
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 't' || e.key === 'T') {
@@ -594,9 +560,7 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
     return () => clearTimeout(timer);
   }, [alert]);
 
-  /* ------------------
-     マウスが止まったらカーソルを消す（投影時の邪魔を減らす）。
-     ------------------ */
+  /* 💡 マウスが止まったらカーソルを消す（投影時の邪魔を減らす）。 */
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const onMove = () => {
@@ -612,10 +576,9 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
     };
   }, []);
 
-  /* ------------------
-     デモ表示（?demo=eew / ?demo=quake）は実データの先頭へ
+  /* 🧪 デモ表示（?demo=eew / ?demo=quake）は実データの先頭へ
      テストイベントを差し込み、配信前の見え方と音を確認できる。
-     ------------------ */
+   */
   const allEvents = useMemo(
     () => (demo ? [demo, ...events] : events),
     [demo, events],
@@ -625,10 +588,9 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
       demo?.kind === 'quake' ? [demo, ...quakeEvents] : quakeEvents;
     const all = dedupeQuakes(source);
     const japan = all.filter(isJapanEvent);
-    /* ------------------
-       震源地名も最大震度も無い「震源・震度情報」だけの報は、
+    /* 🌋 震源地名も最大震度も無い「震源・震度情報」だけの報は、
        最新地震カードやリストに出しても情報にならないため外す。
-       ------------------ */
+     */
     const informative = japan.filter(
       q =>
         (q.region && q.region.trim() !== '震源・震度情報') ||
@@ -652,9 +614,7 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
       mapLayer === 'world'
         ? {minLon: -180, maxLon: 180, minLat: -60, maxLat: 75}
         : nationwide ||
-            // ------------------
-            // 地震ライブ形式は平常時全国表示。速報中だけ寄る。
-            // ------------------
+            // 🌋 地震ライブ形式は平常時全国表示。速報中だけ寄る。
             (liveLayout && !alert && !telop)
           ? liveLayout
             ? {minLon: 128.5, maxLon: 150.5, minLat: 30.0, maxLat: 47.0}
@@ -663,16 +623,12 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
     [mapLayer, nationwide, focus, prefLabels, liveLayout, alert, telop],
   );
   /*
-   * ------------------
-   * 雨雲レーダー層のときだけ、気象庁ナウキャストの
+   * 🌦️ 雨雲レーダー層のときだけ、気象庁ナウキャストの
    * 最新時刻を取得する（5分ごとに更新）。
-   * ------------------
    */
-  // ------------------
-  // 気象庁の実況天気図（等圧線・前線・高低気圧）を地図へ
+  // 🌋 気象庁の実況天気図（等圧線・前線・高低気圧）を地図へ
   // 重ねる。地震ライブ形式でのみ取得し、10分ごとに更新する。
   // 取得できない場合は天気図なしで通常表示を続ける。
-  // ------------------
   useEffect(() => {
     if (!liveLayout) return;
     let cancelled = false;
@@ -696,9 +652,7 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
           m ? `${Number(m[2])}月${Number(m[3])}日 ${Number(m[4])}時` : null,
         );
       } catch {
-        // ------------------
-        // 天気図は補助表示であり、失敗しても配信を止めない。
-        // ------------------
+        // 🌦️ 天気図は補助表示であり、失敗しても配信を止めない。
       }
     };
     void load();
@@ -720,9 +674,7 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
         const list = (await res.json()) as {basetime: string}[];
         if (!cancelled && list[0]) setRainTime(list[0].basetime);
       } catch {
-        /* ------------------
-           取得できなければ雨雲なしで表示を続ける。
-           ------------------ */
+        /* 🌦️ 取得できなければ雨雲なしで表示を続ける。 */
       }
     };
     void load();
@@ -789,10 +741,9 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
     );
     return (recent.length ? recent : allEvents).slice(0, 24);
   }, [allEvents, now]);
-  /* ------------------
-     緊急地震速報は発生直後だけ全画面級に目立たせる。
+  /* 🌋 緊急地震速報は発生直後だけ全画面級に目立たせる。
      3分を過ぎたら通常画面へ戻す。
-     ------------------ */
+   */
   const eew = useMemo(
     () =>
       allEvents.find(
@@ -900,29 +851,23 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
     }
     try {
       await rootRef.current?.requestFullscreen();
-      /* ------------------
-         画面が消えないよう、対応ブラウザではスリープを抑止する。
-         ------------------ */
+      /* 🖥️ 画面が消えないよう、対応ブラウザではスリープを抑止する。 */
       const nav = navigator as Navigator & {
         wakeLock?: {request: (type: string) => Promise<unknown>};
       };
       await nav.wakeLock?.request('screen').catch(() => undefined);
     } catch {
       /*
-       * ------------------
-       * 全画面にできなくても表示自体は続ける。
-       * ------------------
+       * 🖥️ 全画面にできなくても表示自体は続ける。
        */
     }
   };
   goFullscreenRef.current = goFullscreen;
 
   /*
-   * ------------------
-   * ピクチャーインピクチャー（Document PiP、Edge/Chrome）。
+   * 🖼️ ピクチャーインピクチャー（Document PiP、Edge/Chrome）。
    * 画面全体を最前面の小窓へ移し、閉じたら元の場所へ戻す。
    * Reactの描画は同じノードへ続くため更新は止まらない。
-   * ------------------
    */
   const openPip = async () => {
     const native = atlasNative();
@@ -950,9 +895,7 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
         try {
           for (const rule of sheet.cssRules) css += rule.cssText;
         } catch {
-          /* ------------------
-             読めないスタイルシートは飛ばす。
-             ------------------ */
+          /* 🗺️ 読めないスタイルシートは飛ばす。 */
         }
       }
       style.textContent = css;
@@ -967,9 +910,7 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
       });
     } catch {
       /*
-       * ------------------
-       * PiPにできなくても表示自体は続ける。
-       * ------------------
+       * 🖥️ PiPにできなくても表示自体は続ける。
        */
     }
   };
@@ -1180,10 +1121,8 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
               rainTime &&
               (() => {
                 /*
-                 * ------------------
-                 * 気象庁ナウキャスト雨雲タイル（z=6）を
+                 * 🌦️ 気象庁ナウキャスト雨雲タイル（z=6）を
                  * 現在の地図範囲へ重ねる。
-                 * ------------------
                  */
                 const z = 6;
                 const n = 2 ** z;
@@ -1722,10 +1661,8 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
 
       {liveLayout &&
         (() => {
-          // ------------------
-          // 下部バナー: 後発地震注意情報・南海トラフ臨時情報・
+          // ⚠️ 下部バナー: 後発地震注意情報・南海トラフ臨時情報・
           // 津波警報級を常時表示する（地震ライブ形式）。
-          // ------------------
           const banner =
             allEvents.find(
               e =>
@@ -1861,12 +1798,10 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
               if (native) {
                 void native.setLandscape().catch(() => undefined);
               } else {
-                // ------------------
-                // screen は demo パラメータの文字列変数。
+                // 🧩 screen は demo パラメータの文字列変数。
                 // ブラウザ側は window.screen を使う。
                 // lock は型定義に無いため、対応ブラウザだけ
                 // 任意プロパティとして読む。
-                // ------------------
                 const orientation = window.screen.orientation as
                   | (ScreenOrientation & {
                       lock?: (orientation: string) => Promise<void>;

@@ -1,14 +1,10 @@
 /**
- * ------------------
- * 自前描画SVG地図用の純粋ヘルパー（投影、クラスタリング、海岸線）。
- * ------------------
+ * 🗺️ 自前描画SVG地図用の純粋ヘルパー（投影、クラスタリング、海岸線）。
  */
 import {SEVERITIES, type EventDto} from './common.ts';
 
 /**
- * ------------------
- * 概略図の表示範囲。経緯度の上下限と表示名を持つ。
- * ------------------
+ * 🗺️ 概略図の表示範囲。経緯度の上下限と表示名を持つ。
  */
 export interface MapRange {
   id: string;
@@ -20,13 +16,11 @@ export interface MapRange {
 }
 
 /**
- * ------------------------------------------------------------------
- * 概略図の表示範囲一覧（全国と地方別）。全国は与那国島から
+ * 🌋 概略図の表示範囲一覧（全国と地方別）。全国は与那国島から
  * 北海道東方沖まで、地方別も海溝側の震源（北海道東方沖・
  * 三陸沖・千葉県東方沖・南海トラフ側）を含む範囲にする。
  * 狭い範囲では、その地方で最も重要な海溝型地震の震源が
  * 範囲外として落ちていた。
- * ------------------------------------------------------------------
  */
 export const MAP_RANGES: MapRange[] = [
   {
@@ -96,24 +90,18 @@ export const MAP_RANGES: MapRange[] = [
 ];
 
 /**
- * ------------------
- * 概略図SVGのviewBox幅。
- * ------------------
+ * 🖼️ 概略図SVGのviewBox幅。
  */
 export const MAP_WIDTH = 820;
 /**
- * ------------------
- * 概略図SVGのviewBox高さ。
- * ------------------
+ * 🖼️ 概略図SVGのviewBox高さ。
  */
 export const MAP_HEIGHT = 680;
 
 /**
- * ------------------------------------------------------------------
- * SVG viewBoxへの正距円筒投影（y反転）。cos(中緯度)による東西補正で
+ * 🗺️ SVG viewBoxへの正距円筒投影（y反転）。cos(中緯度)による東西補正で
  * 島の形状が横に伸びないようにする。投影範囲はviewBox内で
  * 中央に配置される。
- * ------------------------------------------------------------------
  */
 export function project(
   lon: number,
@@ -123,9 +111,7 @@ export function project(
   height = MAP_HEIGHT,
 ): {x: number; y: number} {
   /*
-   * ------------------
-   * 退化した範囲/サイズでは中央を返し、NaN座標を描かせない。
-   * ------------------
+   * 🗺️ 退化した範囲/サイズでは中央を返し、NaN座標を描かせない。
    */
   if (
     ![
@@ -160,9 +146,7 @@ export function project(
 }
 
 /**
- * ------------------
- * 経緯度が表示範囲の中にあるか。
- * ------------------
+ * 🗺️ 経緯度が表示範囲の中にあるか。
  */
 export function inRange(lon: number, lat: number, range: MapRange): boolean {
   return (
@@ -174,9 +158,7 @@ export function inRange(lon: number, lat: number, range: MapRange): boolean {
 }
 
 /**
- * ------------------
- * イベントに妥当な緯度・経度があるか。地図に置けるかの判定に使う。
- * ------------------
+ * 🗺️ イベントに妥当な緯度・経度があるか。地図に置けるかの判定に使う。
  */
 export function hasPosition(e: EventDto): boolean {
   return (
@@ -190,9 +172,7 @@ export function hasPosition(e: EventDto): boolean {
 }
 
 /**
- * ------------------
- * 重要度の強さを数値化する（情報が最小、重大が最大）。未知の値は最小に倒す。
- * ------------------
+ * 💡 重要度の強さを数値化する（情報が最小、重大が最大）。未知の値は最小に倒す。
  */
 export function severityRank(severity: string): number {
   const i = (SEVERITIES as readonly string[]).indexOf(severity);
@@ -200,9 +180,7 @@ export function severityRank(severity: string): number {
 }
 
 /**
- * ------------------
- * 重要度ごとのマーカー色。
- * ------------------
+ * 💡 重要度ごとのマーカー色。
  */
 export const SEVERITY_COLOR: Record<string, string> = {
   info: '#4da3ff',
@@ -213,9 +191,7 @@ export const SEVERITY_COLOR: Record<string, string> = {
 };
 
 /**
- * ------------------
- * 概略図で束ねたイベントのまとまり。代表位置・件数・最大重要度を持つ。
- * ------------------
+ * 💡 概略図で束ねたイベントのまとまり。代表位置・件数・最大重要度を持つ。
  */
 export interface MapCluster {
   key: string;
@@ -226,10 +202,8 @@ export interface MapCluster {
 }
 
 /**
- * -----------------------------------------------------------------
- * 投影ピクセルでのグリッドクラスタリング。同じ `cellPx` 正方形に
+ * 💡 投影ピクセルでのグリッドクラスタリング。同じ `cellPx` 正方形に
  * 入るイベントは重心位置の1マーカーへ集約される。
- * -----------------------------------------------------------------
  */
 export function clusterEvents(
   events: EventDto[],
@@ -264,17 +238,14 @@ export function clusterEvents(
 }
 
 /**
- * ------------------
- * 深刻度の降順、次に新しい順 — 地図一覧とクラスタで共有。
- * ------------------
+ * 🗺️ 深刻度の降順、次に新しい順 — 地図一覧とクラスタで共有。
  */
 export function compareEvents(a: EventDto, b: EventDto): number {
   const bySeverity = severityRank(b.severity) - severityRank(a.severity);
   if (bySeverity !== 0) return bySeverity;
-  /* ------------------
-     日時は文字列比較しない（+09:00 と Z が混ざると順序が壊れる）。
+  /* ⚠️ 日時は文字列比較しない（+09:00 と Z が混ざると順序が壊れる）。
      解析不能・欠落は最古として扱い、同点はidで安定化する。
-     ------------------ */
+   */
   const time = (e: EventDto) => {
     const t = e.occurredAt ? Date.parse(e.occurredAt) : NaN;
     return Number.isFinite(t) ? t : -Infinity;
@@ -283,9 +254,7 @@ export function compareEvents(a: EventDto, b: EventDto): number {
 }
 
 /**
- * ------------------
- * 地図表示の件数内訳。位置あり・位置なし・範囲外を分けて数える。
- * ------------------
+ * 🗺️ 地図表示の件数内訳。位置あり・位置なし・範囲外を分けて数える。
  */
 export interface MapCounts {
   total: number;
@@ -296,9 +265,7 @@ export interface MapCounts {
 }
 
 /**
- * ------------------
- * 重要度で絞ったうえで、表示範囲内の件数と表示対象を返す。
- * ------------------
+ * 🖥️ 重要度で絞ったうえで、表示範囲内の件数と表示対象を返す。
  */
 export function mapCounts(
   events: EventDto[],
@@ -324,16 +291,12 @@ export function mapCounts(
 }
 
 /**
- * ------------------------------------------------------------------
- * 方位把握専用の大まかな手描き海岸線ポリゴン（[lon, lat]の組）。
+ * 🗺️ 方位把握専用の大まかな手描き海岸線ポリゴン（[lon, lat]の組）。
  * 意図的に粗い: この地図は模式図であり、航行や計測には使わず、
  * 外部タイルも使わない。
- * ------------------------------------------------------------------
  */
 export const COASTLINE: [number, number][][] = [
-  // ------------------
-  // 北海道
-  // ------------------
+  // 💡 北海道
   [
     [140.4, 41.75],
     [140.1, 41.4],
@@ -360,9 +323,7 @@ export const COASTLINE: [number, number][][] = [
     [140.58, 42.1],
     [140.4, 41.75],
   ],
-  // ------------------
-  // 本州
-  // ------------------
+  // 💡 本州
   [
     [140.3, 40.9],
     [140.55, 41.25],
@@ -422,9 +383,7 @@ export const COASTLINE: [number, number][][] = [
     [140.05, 39.72],
     [140.3, 40.9],
   ],
-  // ------------------
-  // 四国
-  // ------------------
+  // 💡 四国
   [
     [134.75, 34.18],
     [134.05, 34.32],
@@ -439,9 +398,7 @@ export const COASTLINE: [number, number][][] = [
     [134.62, 33.85],
     [134.75, 34.18],
   ],
-  // ------------------
-  // 九州
-  // ------------------
+  // 💡 九州
   [
     [130.95, 33.92],
     [130.4, 33.62],
@@ -459,9 +416,7 @@ export const COASTLINE: [number, number][][] = [
     [131.35, 33.72],
     [130.95, 33.92],
   ],
-  // ------------------
-  // 沖縄本島（模式図）
-  // ------------------
+  // 💡 沖縄本島（模式図）
   [
     [127.72, 26.88],
     [128.22, 26.92],
@@ -471,9 +426,7 @@ export const COASTLINE: [number, number][][] = [
     [127.78, 26.55],
     [127.72, 26.88],
   ],
-  // ------------------
-  // 佐渡/対馬の目安
-  // ------------------
+  // 💡 佐渡/対馬の目安
   [
     [138.25, 37.85],
     [138.55, 38.32],
@@ -491,9 +444,7 @@ export const COASTLINE: [number, number][][] = [
 ];
 
 /**
- * ------------------
- * 海岸線を概略図SVGのパス文字列へ変換する。目安の線であり測量用途ではない。
- * ------------------
+ * 🖼️ 海岸線を概略図SVGのパス文字列へ変換する。目安の線であり測量用途ではない。
  */
 export function coastlinePath(range: MapRange): string[] {
   return COASTLINE.map(
@@ -508,9 +459,7 @@ export function coastlinePath(range: MapRange): string[] {
 }
 
 /**
- * ------------------
- * 範囲内で `step` 度ごとの経緯線。
- * ------------------
+ * 💡 範囲内で `step` 度ごとの経緯線。
  */
 export function graticule(
   range: MapRange,
@@ -525,9 +474,7 @@ export function graticule(
   ly: number;
 }[] {
   /*
-   * ------------------
-   * step が0以下/NaNだと無限ループになるため既定へ倒す。
-   * ------------------
+   * ⚙️ step が0以下/NaNだと無限ループになるため既定へ倒す。
    */
   if (step === undefined || !Number.isFinite(step) || step <= 0) {
     step =
@@ -576,25 +523,19 @@ export function graticule(
 }
 
 /**
- * ------------------
- * 地図の絞り込み条件。最低重要度・種別・情報源表示名。
- * ------------------
+ * 🗺️ 地図の絞り込み条件。最低重要度・種別・情報源表示名。
  */
 export interface MapFilters {
   minSeverity: string;
   kind: string;
   /**
-   * ------------------
-   * ソース表示名（公開DTOには内部ソースidが無い）。
-   * ------------------
+   * 🖥️ ソース表示名（公開DTOには内部ソースidが無い）。
    */
   sourceName: string;
 }
 
 /**
- * ------------------
- * 深刻度/種別/ソースのフィルタを適用する（位置の扱いは別）。
- * ------------------
+ * 📥 深刻度/種別/ソースのフィルタを適用する（位置の扱いは別）。
  */
 export function filterMapEvents(
   events: EventDto[],
@@ -610,9 +551,7 @@ export function filterMapEvents(
 }
 
 /**
- * ------------------
- * 読み込み済みイベントに存在するフィルタ選択肢（重複なし）。
- * ------------------
+ * 📁 読み込み済みイベントに存在するフィルタ選択肢（重複なし）。
  */
 export function mapFilterOptions(events: EventDto[]): {
   kinds: string[];

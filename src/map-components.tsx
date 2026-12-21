@@ -1,7 +1,6 @@
-/* ------------------
-   地図画面の描画コンポーネント。状態と取得は MapView が持ち、
+/* 🗺️ 地図画面の描画コンポーネント。状態と取得は MapView が持ち、
    ここは props を描くだけに徹する。
-   ------------------ */
+ */
 import type {RefObject} from 'react';
 import {
   SEVERITY_LABEL,
@@ -27,9 +26,7 @@ import {
 } from './map-tiles.ts';
 
 /**
- * ------------------
- * タイル地図部品への入力。表示イベント・ビュー・レイヤー・操作コールバック。
- * ------------------
+ * 🗺️ タイル地図部品への入力。表示イベント・ビュー・レイヤー・操作コールバック。
  */
 export interface TileMapProps {
   mapRef: RefObject<HTMLDivElement | null>;
@@ -62,9 +59,7 @@ export interface TileMapProps {
 }
 
 /**
- * ------------------
- * 実タイル地図（タイル・マーカー・ポップアップ・操作系）。
- * ------------------
+ * 🗺️ 実タイル地図（タイル・マーカー・ポップアップ・操作系）。
  */
 export function TileMapView(props: TileMapProps) {
   const {
@@ -259,9 +254,7 @@ export function TileMapView(props: TileMapProps) {
 }
 
 /**
- * ------------------
- * 概略図部品への入力。表示イベント・表示範囲・選択状態。
- * ------------------
+ * 🖥️ 概略図部品への入力。表示イベント・表示範囲・選択状態。
  */
 export interface SchematicMapProps {
   mapRef: RefObject<HTMLDivElement | null>;
@@ -276,9 +269,7 @@ export interface SchematicMapProps {
 }
 
 /**
- * ------------------
- * 自前描画の模式図（タイル不使用時のフォールバック）。
- * ------------------
+ * 🗺️ 自前描画の模式図（タイル不使用時のフォールバック）。
  */
 export function SchematicMapView(props: SchematicMapProps) {
   const {
@@ -368,9 +359,7 @@ export function SchematicMapView(props: SchematicMapProps) {
 }
 
 /**
- * ------------------
- * 地図脇の一覧部品への入力。表示イベントと選択中のまとまり。
- * ------------------
+ * 🗺️ 地図脇の一覧部品への入力。表示イベントと選択中のまとまり。
  */
 export interface MapSidePanelProps {
   selected: EventDto | null;
@@ -386,9 +375,7 @@ export interface MapSidePanelProps {
 }
 
 /**
- * ------------------
- * 地図脇の詳細とイベント一覧。
- * ------------------
+ * 🗺️ 地図脇の詳細とイベント一覧。
  */
 export function MapSidePanel(props: MapSidePanelProps) {
   const {

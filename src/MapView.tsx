@@ -62,11 +62,10 @@ interface ConsoleMapConfig {
   } | null;
 }
 
-/* ------------------
-   地図レイヤーの選択値。タイルレイヤーIDか、タイルを使わない
+/* 🗺️ 地図レイヤーの選択値。タイルレイヤーIDか、タイルを使わない
    模式図（schematic）のいずれか。設定ファイル由来の文字列は
    layerChoiceOfで検証してから使う。
-   ------------------ */
+ */
 type LayerChoice = TileLayerId | 'schematic';
 
 function layerChoiceOf(value: string | null | undefined): LayerChoice {
@@ -80,11 +79,10 @@ function layerChoiceOf(value: string | null | undefined): LayerChoice {
     : 'gsi-pale';
 }
 
-/* ------------------
-   console-config 応答の検証。形が壊れた設定で地図全体を落とさず、
+/* ⚠️ console-config 応答の検証。形が壊れた設定で地図全体を落とさず、
    既定値（GSI淡色）へ倒す。カスタムタイルURLは http(s) の
    テンプレートだけ受け付ける。
-   ------------------ */
+ */
 function parseMapConfig(raw: unknown): ConsoleMapConfig | null {
   if (!isRecord(raw) || !isRecord(raw.map)) return null;
   const map = raw.map;
@@ -126,9 +124,7 @@ function parseMapConfig(raw: unknown): ConsoleMapConfig | null {
 }
 
 /**
- * ------------------
- * 地図画面。タイル地図と概略図を切り替え、重要度・種別・情報源で絞り込む。
- * ------------------
+ * 🗺️ 地図画面。タイル地図と概略図を切り替え、重要度・種別・情報源で絞り込む。
  */
 export function MapView() {
   const [state, setState] = useState<LoadState>({status: 'loading'});
@@ -163,9 +159,7 @@ export function MapView() {
   const layers = useMemo<TileLayer[]>(() => {
     const list = [...TILE_LAYERS];
     if (mapConfig?.selfHosted) {
-      // ------------------
-      // ATLASサーバー自身が配信（/tiles/）: オフラインでも動作する。
-      // ------------------
+      // 📡 ATLASサーバー自身が配信（/tiles/）: オフラインでも動作する。
       list.unshift({
         id: 'self-hosted',
         label: '自前ホスト（オフライン）',
@@ -247,9 +241,7 @@ export function MapView() {
       })
       .catch(() => {
         /*
-         * ------------------
-         * 既定値: GSI淡色タイル
-         * ------------------
+         * 🗺️ 既定値: GSI淡色タイル
          */
       });
     return () => {
@@ -257,9 +249,7 @@ export function MapView() {
     };
   }, []);
 
-  // ------------------
-  // タイル/マーカー配置のため地図要素のサイズを追跡する。
-  // ------------------
+  // 🗺️ タイル/マーカー配置のため地図要素のサイズを追跡する。
   useEffect(() => {
     const el = mapRef.current;
     if (!el) return;
@@ -271,10 +261,9 @@ export function MapView() {
     return () => ro.disconnect();
   }, [state.status, layer?.id]);
 
-  /* ------------------
-     初期表示: 要素サイズ判明後に全国へフィットさせる。
+  /* 🖥️ 初期表示: 要素サイズ判明後に全国へフィットさせる。
      一度だけ実行し、その時点のレイヤー制約でズームを決める。
-     ------------------ */
+   */
   useEffect(() => {
     if (initialised.current || size.width === 0 || size.height === 0) return;
     initialised.current = true;
@@ -328,9 +317,7 @@ export function MapView() {
     [layer, size, view],
   );
 
-  // ------------------
-  // 模式図フォールバック用データ（従来どおりプリセット範囲基準）。
-  // ------------------
+  // 💡 模式図フォールバック用データ（従来どおりプリセット範囲基準）。
   const schematic = useMemo(
     () => mapCounts(filtered, range, ''),
     [filtered, range],
@@ -409,9 +396,7 @@ export function MapView() {
     [size, layer],
   );
 
-  // ------------------
-  // ホイールズームはページスクロール防止のため非passiveリスナーが必要。
-  // ------------------
+  // 💡 ホイールズームはページスクロール防止のため非passiveリスナーが必要。
   useEffect(() => {
     const el = mapRef.current;
     if (!el || !layer) return;
@@ -469,9 +454,7 @@ export function MapView() {
     const dy = e.clientY - prev.y;
     if (dx !== 0 || dy !== 0) {
       /*
-       * ------------------
-       * 小刻みな移動の累積でもクリックと誤判定しない。
-       * ------------------
+       * ✅ 小刻みな移動の累積でもクリックと誤判定しない。
        */
       if (
         dragStart.current &&
@@ -498,16 +481,12 @@ export function MapView() {
     tileStats.current.loaded += 1;
   };
   const onTileError = (e: React.SyntheticEvent<HTMLImageElement>) => {
-    // -------------------------------------------------------------
-    // 欠けた端タイル（自己ホストの部分カバー）では、壊れた画像アイコン
+    // ⚠️ 欠けた端タイル（自己ホストの部分カバー）では、壊れた画像アイコン
     // ではなく地図の背景を表示する。
-    // -------------------------------------------------------------
     e.currentTarget.style.visibility = 'hidden';
     tileStats.current.errors += 1;
-    // --------------------------------------------------------------
-    // このレイヤーでタイルが一度も読めていない: 提供元到達不可/
+    // 🗺️ このレイヤーでタイルが一度も読めていない: 提供元到達不可/
     // オフライン。空白地図ではなく模式図へフォールバックする。
-    // --------------------------------------------------------------
     if (tileStats.current.loaded === 0 && tileStats.current.errors >= 4) {
       setTileFailed(true);
     }
@@ -520,11 +499,10 @@ export function MapView() {
     }
   };
 
-  /* ------------------
-     レイヤー切替時はタイル成否の集計をリセットする。前レイヤーの
+  /* 🗺️ レイヤー切替時はタイル成否の集計をリセットする。前レイヤーの
      成功数が残ると、新レイヤーが全滅しても模式図へ倒れない。
      選択値そのものはここで上書きしない。
-     ------------------ */
+   */
   const chooseLayer = (choice: string) => {
     setLayerChoice(layerChoiceOf(choice));
     tileStats.current = {loaded: 0, errors: 0};

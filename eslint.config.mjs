@@ -1,7 +1,5 @@
 /**
- * ------------------
- * ESLint設定（google/gts共有設定の拡張）
- * ------------------
+ * ⚙️ ESLint設定（google/gts共有設定の拡張）
  */
 import gts from 'gts';
 
@@ -18,10 +16,8 @@ export default [
   },
   ...gts,
   {
-    // ------------------
-    // テストファイルも型情報付きlintの対象にするため、
+    // 🧪 テストファイルも型情報付きlintの対象にするため、
     // テストを含むtsconfigを参照する。
-    // ------------------
     files: ['**/*.ts', '**/*.tsx'],
     languageOptions: {
       parserOptions: {

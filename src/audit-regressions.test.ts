@@ -1,6 +1,4 @@
-/* ------------------
-   監査で見つけた不具合の回帰テスト（console）。
-   ------------------ */
+/* 🧪 監査で見つけた不具合の回帰テスト（console）。 */
 import {describe, test} from 'node:test';
 import {expect} from 'expect';
 import {archivePath, type ArchiveFilter} from './archive.ts';
@@ -132,9 +130,7 @@ describe('console hardening', () => {
     const a = ev({id: 'a', occurredAt: '2026-12-12T10:00:00+09:00'});
     const b = ev({id: 'b', occurredAt: '2026-12-12T05:00:00Z'});
     /*
-     * ------------------
-     * b（05Z）は a（01Z）より新しい。
-     * ------------------
+     * 💡 b（05Z）は a（01Z）より新しい。
      */
     expect([a, b].sort(compareEvents).map(e => e.id)).toEqual(['b', 'a']);
   });

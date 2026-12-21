@@ -1,18 +1,12 @@
 /**
- * ------------------
- * 配信判定画面用の純粋ヘルパー（ラベル、整形、クエリ）。
- * ------------------
+ * 📡 配信判定画面用の純粋ヘルパー（ラベル、整形、クエリ）。
  */
 
 /*
- * ------------------
- * core の DELIVERY_DECISION_KINDS と同じ14種（承認系を含む）。
- * ------------------
+ * 💡 core の DELIVERY_DECISION_KINDS と同じ14種（承認系を含む）。
  */
 /**
- * ------------------
- * 配信判定の全14種（即時配信から承認系・重複抑制まで）。coreと揃える。
- * ------------------
+ * 📡 配信判定の全14種（即時配信から承認系・重複抑制まで）。coreと揃える。
  */
 export const DECISION_KINDS = [
   'immediate',
@@ -32,16 +26,12 @@ export const DECISION_KINDS = [
 ] as const;
 
 /**
- * ------------------
- * 配信判定の種別。
- * ------------------
+ * 📡 配信判定の種別。
  */
 export type DecisionKind = (typeof DECISION_KINDS)[number];
 
 /**
- * ------------------
- * 配信判定の日本語表示。
- * ------------------
+ * 📡 配信判定の日本語表示。
  */
 export const DECISION_LABEL: Record<string, string> = {
   immediate: '即時配信',
@@ -61,9 +51,7 @@ export const DECISION_LABEL: Record<string, string> = {
 };
 
 /**
- * ------------------
- * イベント遷移（新規・更新・復旧・失効）の日本語表示。
- * ------------------
+ * 🖥️ イベント遷移（新規・更新・復旧・失効）の日本語表示。
  */
 export const TRANSITION_LABEL: Record<string, string> = {
   new: '新規',
@@ -74,9 +62,7 @@ export const TRANSITION_LABEL: Record<string, string> = {
 };
 
 /**
- * ------------------
- * 配信判定履歴1件分。判定・遷移・重要度・試行モードかどうかを含む。
- * ------------------
+ * 📡 配信判定履歴1件分。判定・遷移・重要度・試行モードかどうかを含む。
  */
 export interface DeliveryDecisionDto {
   id: string;
@@ -94,9 +80,7 @@ export interface DeliveryDecisionDto {
 }
 
 /**
- * ------------------
- * 集約待ちグループ1件分。件数・相殺・繰り越し回数・集約締切を含む。
- * ------------------
+ * 💡 集約待ちグループ1件分。件数・相殺・繰り越し回数・集約締切を含む。
  */
 export interface PendingBucketDto {
   bucketKey: string;
@@ -111,9 +95,7 @@ export interface PendingBucketDto {
 }
 
 /**
- * ------------------
- * 配信判定APIの応答。履歴・集計・集約待ちグループを含む。
- * ------------------
+ * 📡 配信判定APIの応答。履歴・集計・集約待ちグループを含む。
  */
 export interface DeliveryDecisionsResponse {
   items: DeliveryDecisionDto[];
@@ -129,9 +111,7 @@ export interface DeliveryDecisionsResponse {
 }
 
 /**
- * ------------------
- * 配信判定履歴の絞り込み条件。判定・情報源・ページング。
- * ------------------
+ * 📡 配信判定履歴の絞り込み条件。判定・情報源・ページング。
  */
 export interface DecisionFilter {
   decision: string;
@@ -141,14 +121,10 @@ export interface DecisionFilter {
 }
 
 /*
- * ------------------
- * ページング値の正規化。NaN/負数をそのまま送らない。
- * ------------------
+ * 🔄 ページング値の正規化。NaN/負数をそのまま送らない。
  */
 /**
- * ------------------
- * 表示件数を1〜500へ丸める。不正な値は既定値へ倒す。
- * ------------------
+ * ⚙️ 表示件数を1〜500へ丸める。不正な値は既定値へ倒す。
  */
 export function clampPageLimit(limit: number, fallback = 50): number {
   const n = Math.trunc(limit);
@@ -156,9 +132,7 @@ export function clampPageLimit(limit: number, fallback = 50): number {
 }
 
 /**
- * ------------------
- * ページング開始位置を0以上へ丸める。不正な値は0にする。
- * ------------------
+ * 💡 ページング開始位置を0以上へ丸める。不正な値は0にする。
  */
 export function clampPageOffset(offset: number): number {
   const n = Math.trunc(offset);
@@ -166,9 +140,7 @@ export function clampPageOffset(offset: number): number {
 }
 
 /**
- * ------------------
- * 絞り込み条件から配信判定APIのパスを作る。
- * ------------------
+ * 📡 絞り込み条件から配信判定APIのパスを作る。
  */
 export function decisionsPath(filter: DecisionFilter): string {
   const q = new URLSearchParams();
@@ -181,9 +153,7 @@ export function decisionsPath(filter: DecisionFilter): string {
 }
 
 /**
- * ------------------
- * 安定した順序のカウンタ行。未出現の種別は0で埋める。
- * ------------------
+ * 💡 安定した順序のカウンタ行。未出現の種別は0で埋める。
  */
 export function counterRows(
   decisions: Record<string, number>,
@@ -202,9 +172,7 @@ export function counterRows(
 }
 
 /**
- * ------------------
- * 日時を日本時間で表示する。無い場合は「—」、不正な値は原文を出す。
- * ------------------
+ * 🕐 日時を日本時間で表示する。無い場合は「—」、不正な値は原文を出す。
  */
 export function formatDateTime(iso: string | null): string {
   if (!iso) return '—';
@@ -221,9 +189,7 @@ export function formatDateTime(iso: string | null): string {
 }
 
 /**
- * ------------------
- * ウィンドウ終了に対する "in 42s" / "3分前" のような相対ラベル。
- * ------------------
+ * 🚀 ウィンドウ終了に対する "in 42s" / "3分前" のような相対ラベル。
  */
 export function relativeWindow(iso: string, now: Date): string {
   const diffSec = Math.round((new Date(iso).getTime() - now.getTime()) / 1000);
@@ -238,9 +204,7 @@ export function relativeWindow(iso: string, now: Date): string {
 }
 
 /**
- * ------------------
- * 配信ジョブの状態表示。試行（未送信）・送信済み・送信待ち・送信失敗を出し分ける。
- * ------------------
+ * 📡 配信ジョブの状態表示。試行（未送信）・送信済み・送信待ち・送信失敗を出し分ける。
  */
 export function dryRunLabel(d: DeliveryDecisionDto): string {
   if (d.dryRun === true) return '試行（未送信）';
@@ -254,9 +218,7 @@ export function dryRunLabel(d: DeliveryDecisionDto): string {
 }
 
 /**
- * ------------------
- * "1–50 / 1,276件" のようなページラベル。
- * ------------------
+ * 💡 "1–50 / 1,276件" のようなページラベル。
  */
 export function pageLabel(
   total: number,

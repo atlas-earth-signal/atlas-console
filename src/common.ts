@@ -1,24 +1,17 @@
-/* ==============================
-   コンソール共通（純粋ヘルパー）
-   ============================== */
-/* ------------------
-   Reactに依存しない定数・ラベル・整形・応答検証だけを置く。
+/* 🖥️ コンソール共通（純粋ヘルパー） */
+/* 🧪 Reactに依存しない定数・ラベル・整形・応答検証だけを置く。
    Node.jsのテストランナーは.tsx（JSX）を読めないため、
    テスト対象の純粋処理はこちらへ分離し、フックと部品は
    common.tsxに残す。
-   ------------------ */
+ */
 
 /**
- * ------------------
- * 管理者トークンをsessionStorageへ置くキー。全画面で共有する。
- * ------------------
+ * 🔐 管理者トークンをsessionStorageへ置くキー。全画面で共有する。
  */
 export const TOKEN_KEY = 'atlas-admin-token';
 
 /**
- * ------------------
- * 重要度の全段階（情報から重大まで、弱い順）。
- * ------------------
+ * 💡 重要度の全段階（情報から重大まで、弱い順）。
  */
 export const SEVERITIES = [
   'info',
@@ -29,9 +22,7 @@ export const SEVERITIES = [
 ] as const;
 
 /**
- * ------------------
- * 重要度の日本語表示。
- * ------------------
+ * 🖥️ 重要度の日本語表示。
  */
 export const SEVERITY_LABEL: Record<string, string> = {
   info: '情報',
@@ -42,9 +33,7 @@ export const SEVERITY_LABEL: Record<string, string> = {
 };
 
 /**
- * ------------------
- * イベント状態の日本語表示（有効・復旧／解除・失効）。
- * ------------------
+ * 🖥️ イベント状態の日本語表示（有効・復旧／解除・失効）。
  */
 export const STATUS_LABEL: Record<string, string> = {
   active: '有効',
@@ -53,9 +42,7 @@ export const STATUS_LABEL: Record<string, string> = {
 };
 
 /**
- * ------------------
- * 報告値の確定度（coreのReviewStatusを反映）。
- * ------------------
+ * 💡 報告値の確定度（coreのReviewStatusを反映）。
  */
 export const REVIEW_STATUS_LABEL: Record<string, string> = {
   preliminary: '速報値',
@@ -63,14 +50,11 @@ export const REVIEW_STATUS_LABEL: Record<string, string> = {
   final: '最終報',
 };
 
-/* ------------------
-   ラベル辞書の安全な参照。"constructor" 等の未知キーで
+/* 🧩 ラベル辞書の安全な参照。"constructor" 等の未知キーで
    Object.prototype のメンバーをラベルとして返さない。
-   ------------------ */
+ */
 /**
- * ------------------
- * ラベル辞書を安全に引く。未知キーではundefinedを返し、原型のメンバーを出さない。
- * ------------------
+ * 🧩 ラベル辞書を安全に引く。未知キーではundefinedを返し、原型のメンバーを出さない。
  */
 export function labelOf(
   dict: Record<string, string>,
@@ -80,9 +64,7 @@ export function labelOf(
 }
 
 /**
- * ------------------
- * "M4.9 (mb)・精査値" 形式のマグニチュード文字列。無い場合はnull。
- * ------------------
+ * 💡 "M4.9 (mb)・精査値" 形式のマグニチュード文字列。無い場合はnull。
  */
 export function magnitudeText(e: {
   magnitude?: number | null;
@@ -97,23 +79,18 @@ export function magnitudeText(e: {
   return `M${e.magnitude}${type}${status ? `・${status}` : ''}`;
 }
 
-/* ------------------
-   API応答の最小限の形検証。サーバー側の変更やプロキシの
+/* 🔌 API応答の最小限の形検証。サーバー側の変更やプロキシの
    エラーページで items が無い応答を受けても画面を落とさない。
-   ------------------ */
+ */
 /**
- * ------------------
- * 値が素のオブジェクトか。API応答の形検証に使う。
- * ------------------
+ * 🔌 値が素のオブジェクトか。API応答の形検証に使う。
  */
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
 }
 
 /**
- * ------------------
- * API応答からitems配列を取り出す。形が壊れていれば空配列にする。
- * ------------------
+ * ⚠️ API応答からitems配列を取り出す。形が壊れていれば空配列にする。
  */
 export function itemsOf<T>(value: unknown): T[] {
   return isRecord(value) && Array.isArray(value.items)
@@ -122,9 +99,7 @@ export function itemsOf<T>(value: unknown): T[] {
 }
 
 /**
- * ------------------
- * API応答からtotalを取り出す。不正な値なら代替値を使う。
- * ------------------
+ * 🔌 API応答からtotalを取り出す。不正な値なら代替値を使う。
  */
 export function totalOf(value: unknown, fallback: number): number {
   return isRecord(value) &&
@@ -136,9 +111,7 @@ export function totalOf(value: unknown, fallback: number): number {
 }
 
 /**
- * ------------------
- * 正規のイベント種別（接続先APIが返す種別名の一覧）。
- * ------------------
+ * 🔌 正規のイベント種別（接続先APIが返す種別名の一覧）。
  */
 export const KINDS = [
   'quake',
@@ -178,9 +151,7 @@ export const KINDS = [
 ] as const;
 
 /**
- * ------------------
- * コンソールが受け取るイベント1件分。出典・発生時刻・地域・マグニチュードを含む。
- * ------------------
+ * 🕐 コンソールが受け取るイベント1件分。出典・発生時刻・地域・マグニチュードを含む。
  */
 export interface EventDto {
   id: string;
@@ -195,23 +166,17 @@ export interface EventDto {
   reviewStatus?: string | null;
   sourceUpdatedAt?: string | null;
   /**
-   * ------------------
-   * 最大震度の表示ラベル（"1"〜"7"、"5弱"等）。無い場合はnull。
-   * ------------------
+   * 🌋 最大震度の表示ラベル（"1"〜"7"、"5弱"等）。無い場合はnull。
    */
   maxIntensity?: string | null;
   /**
-   * ------------------
-   * 津波区分キー（none / checking / watch / warning等）。
-   * ------------------
+   * 🌊 津波区分キー（none / checking / watch / warning等）。
    */
   tsunamiStatus?: string | null;
   eewState?: string | null;
   updatedAt?: string | null;
   /**
-   * ------------------
-   * 観測点・細分区域ごとの震度。常時表示の震度分布図に使う。
-   * ------------------
+   * 🌋 観測点・細分区域ごとの震度。常時表示の震度分布図に使う。
    */
   intensityPoints?: {
     pref: string;
@@ -229,9 +194,7 @@ export interface EventDto {
     coverageNote: string | null;
   } | null;
   /**
-   * ------------------
-   * Admin DTOの追加項目（有効なadminトークンがある場合のみ存在）。
-   * ------------------
+   * 🔐 Admin DTOの追加項目（有効なadminトークンがある場合のみ存在）。
    */
   sourceId?: string;
   firstSeenAt?: string;
@@ -240,9 +203,7 @@ export interface EventDto {
 }
 
 /**
- * ------------------
- * トークンがあればAuthorizationヘッダーを作る。無ければ空にする。
- * ------------------
+ * 🔐 トークンがあればAuthorizationヘッダーを作る。無ければ空にする。
  */
 export function authHeaders(token: string): Record<string, string> {
   return token ? {Authorization: `Bearer ${token}`} : {};

@@ -59,26 +59,20 @@ describe('map helpers', () => {
     expect(nw.y).toBeGreaterThanOrEqual(0);
     expect(se.x).toBeLessThanOrEqual(MAP_WIDTH);
     expect(se.y).toBeLessThanOrEqual(MAP_HEIGHT);
-    // ------------------
-    // 中央寄せ: 対向する辺の余白が一致する。
-    // ------------------
+    // 💡 中央寄せ: 対向する辺の余白が一致する。
     expect(Math.abs(nw.x - (MAP_WIDTH - se.x))).toBeLessThan(0.001);
     expect(Math.abs(nw.y - (MAP_HEIGHT - se.y))).toBeLessThan(0.001);
     const tokyo = project(139.7, 35.7, japan);
     expect(tokyo.x).toBeGreaterThan(MAP_WIDTH / 2);
-    // ------------------
-    // 画面上で東京は九州の北、北海道の南にある。
-    // ------------------
+    // 🖥️ 画面上で東京は九州の北、北海道の南にある。
     expect(tokyo.y).toBeLessThan(project(130.4, 33.6, japan).y);
     expect(tokyo.y).toBeGreaterThan(project(141.35, 43.06, japan).y);
   });
 
   test('presets cover Sakishima and trench-side epicentres', () => {
     const range = (id: string) => MAP_RANGES.find(r => r.id === id)!;
-    // ------------------
-    // 与那国島は全国・九州沖縄、北海道東方沖は全国・北海道、
+    // 💡 与那国島は全国・九州沖縄、北海道東方沖は全国・北海道、
     // 三陸沖は東北、千葉県東方沖は関東の範囲内。
-    // ------------------
     expect(inRange(122.9, 24.5, range('japan'))).toBe(true);
     expect(inRange(122.9, 24.5, range('kyushu-okinawa'))).toBe(true);
     expect(inRange(147.0, 43.7, range('japan'))).toBe(true);
@@ -100,22 +94,16 @@ describe('map helpers', () => {
       ev({id: 'b', latitude: 35.69, longitude: 139.7, severity: 'critical'}),
       ev({id: 'c', latitude: 43.06, longitude: 141.35, severity: 'medium'}),
       ev({id: 'd', latitude: null, longitude: null}),
-      // ------------------
-      // 範囲外
-      // ------------------
+      // 💡 範囲外
       ev({id: 'e', latitude: 10, longitude: 100}),
     ];
     const clusters = clusterEvents(events, japan);
     expect(clusters).toHaveLength(2);
     const tokyo = clusters.find(c => c.events.length === 2)!;
     expect(tokyo.maxSeverity).toBe('critical');
-    // ------------------
-    // クラスタ内は深刻度優先
-    // ------------------
+    // 💡 クラスタ内は深刻度優先
     expect(tokyo.events[0]?.id).toBe('b');
-    // ------------------
-    // クラスタ自体もソート済み
-    // ------------------
+    // 💡 クラスタ自体もソート済み
     expect(clusters[0]?.maxSeverity).toBe('critical');
   });
 
@@ -123,9 +111,7 @@ describe('map helpers', () => {
     const events = [
       ev({id: 'a', latitude: 35.7, longitude: 139.7, severity: 'high'}),
       ev({id: 'b', latitude: null, longitude: null, severity: 'high'}),
-      // ------------------
-      // グアム、全国の範囲外
-      // ------------------
+      // 💡 グアム、全国の範囲外
       ev({id: 'c', latitude: 13.4, longitude: 144.7, severity: 'high'}),
       ev({id: 'd', latitude: 34.7, longitude: 135.5, severity: 'info'}),
     ];
@@ -162,9 +148,7 @@ describe('map helpers', () => {
 
 describe('web mercator tile map', () => {
   test('lonLat <-> world px round-trips and matches known tile coords', () => {
-    // ------------------
-    // 東京駅付近。z10タイルは既知の909/403。
-    // ------------------
+    // 🗺️ 東京駅付近。z10タイルは既知の909/403。
     expect(tileCoordFor(139.767, 35.681, 10)).toEqual({z: 10, x: 909, y: 403});
     expect(tileCoordFor(0, 0, 1)).toEqual({z: 1, x: 1, y: 1});
     for (const [lon, lat, z] of [
@@ -177,9 +161,7 @@ describe('web mercator tile map', () => {
       expect(Math.abs(back.lon - lon)).toBeLessThan(1e-9);
       expect(Math.abs(back.lat - lat)).toBeLessThan(1e-9);
     }
-    // ------------------
-    // 緯度はメルカトル上限へクランプされる。
-    // ------------------
+    // 🗺️ 緯度はメルカトル上限へクランプされる。
     expect(lonLatToWorldPx(0, 89, 5).y).toBeGreaterThanOrEqual(0);
   });
 
@@ -198,9 +180,7 @@ describe('web mercator tile map', () => {
   test('tilesForViewport covers the viewport without prefetch margin', () => {
     const view = {centerLon: 139.767, centerLat: 35.681, zoom: 12};
     const tiles = tilesForViewport(view, 800, 600);
-    // ------------------
-    // 256pxタイルで800x600 => 最大5x4タイル。
-    // ------------------
+    // 🗺️ 256pxタイルで800x600 => 最大5x4タイル。
     expect(tiles.length).toBeLessThanOrEqual(20);
     expect(tiles.length).toBeGreaterThanOrEqual(12);
     for (const t of tiles) {
@@ -211,9 +191,7 @@ describe('web mercator tile map', () => {
       expect(t.top).toBeLessThan(600);
     }
     expect(tilesForViewport(view, 0, 600)).toEqual([]);
-    // ------------------
-    // 東京z12の中心タイルは中心点を含む。
-    // ------------------
+    // 🗺️ 東京z12の中心タイルは中心点を含む。
     const centre = tileCoordFor(view.centerLon, view.centerLat, 12);
     expect(tiles.some(t => t.x === centre.x && t.y === centre.y)).toBe(true);
   });
@@ -245,9 +223,7 @@ describe('web mercator tile map', () => {
     expect(panned.centerLon).toBeLessThan(view.centerLon);
     const zoomed = zoomViewAt(view, 12, 600, 150, 800, 600);
     expect(zoomed.zoom).toBe(12);
-    // ------------------
-    // ズーム前に(600,150)の下にあった経緯度は(600,150)の下に留まる。
-    // ------------------
+    // 🗺️ ズーム前に(600,150)の下にあった経緯度は(600,150)の下に留まる。
     const before = lonLatToScreen(140.1, 35.9, view, 800, 600);
     const anchored = zoomViewAt(view, 12, before.x, before.y, 800, 600);
     const after = lonLatToScreen(140.1, 35.9, anchored, 800, 600);

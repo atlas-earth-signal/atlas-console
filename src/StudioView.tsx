@@ -3,11 +3,9 @@ import {itemsOf, type EventDto} from './common.tsx';
 import {alertLevel, dedupeQuakes} from './display.ts';
 
 /*
- * ------------------
- * 配信スタジオ。警戒レベルに応じてOBSのシーンを自動で
+ * 📡 配信スタジオ。警戒レベルに応じてOBSのシーンを自動で
  * 切り替える制御画面。ATLAS.exe --studio で単体ウィンドウ
  * として開く想定。OBS連携はobs-websocket v5。
- * ------------------
  */
 
 type SceneKey = 'standby' | 'normal' | 'alert' | 'danger' | 'break' | 'ending';
@@ -58,10 +56,8 @@ function loadSettings(): StudioSettings {
 }
 
 /**
- * ------------------
- * obs-websocket v5 の最小クライアント。
+ * 🔐 obs-websocket v5 の最小クライアント。
  * 認証（SHA-256）・シーン切替・シーン一覧取得だけを行う。
- * ------------------
  */
 class ObsClient {
   private ws: WebSocket | null = null;
@@ -213,10 +209,8 @@ export function StudioView() {
   );
 
   /*
-   * ------------------
-   * 警戒レベルを10秒ごとに見て、自動切換えする。
+   * 💡 警戒レベルを10秒ごとに見て、自動切換えする。
    * 手動切替後は10分間、自動切換えを止める。
-   * ------------------
    */
   useEffect(() => {
     let cancelled = false;
@@ -244,9 +238,7 @@ export function StudioView() {
               : 'normal';
         void switchScene(key, `警戒レベル ${result.label}`);
       } catch {
-        /* ------------------
-           取得失敗時は現在のシーンを保つ。
-           ------------------ */
+        /* 🚨 取得失敗時は現在のシーンを保つ。 */
       }
     };
     void tick();

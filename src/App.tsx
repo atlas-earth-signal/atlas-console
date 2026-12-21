@@ -41,9 +41,7 @@ async function fetchJson(path: string, signal: AbortSignal): Promise<unknown> {
 }
 
 /*
- * ------------------
- * 日時表示。不正な値は原文を出し、"Invalid Date" を出さない。
- * ------------------
+ * 🕐 日時表示。不正な値は原文を出し、"Invalid Date" を出さない。
  */
 function dateText(iso: string): string {
   const d = new Date(iso);
@@ -70,9 +68,7 @@ const TABS: {id: Tab; hash: string; label: string}[] = [
 ];
 
 function tabFromHash(): Tab {
-  /* ------------------
-     配信画面はタブには出さず、URL直接指定（OBSブラウザソース）専用。
-     ------------------ */
+  /* 📡 配信画面はタブには出さず、URL直接指定（OBSブラウザソース）専用。 */
   const hash = window.location.hash.split('?')[0];
   if (hash === '#/broadcast') return 'broadcast';
   if (hash === '#/studio') return 'studio';
@@ -80,9 +76,7 @@ function tabFromHash(): Tab {
 }
 
 /**
- * ------------------
- * コンソールのルート。概要・常時表示・地図・アーカイブ・承認・配信判定のタブを切り替える。
- * ------------------
+ * 🗺️ コンソールのルート。概要・常時表示・地図・アーカイブ・承認・配信判定のタブを切り替える。
  */
 export function App() {
   const [tab, setTab] = useState<Tab>(tabFromHash);
@@ -94,10 +88,9 @@ export function App() {
   const [loaded, setLoaded] = useState(false);
   const [apiBaseDraft, setApiBaseDraft] = useState<string | null>(null);
 
-  /* ------------------
-     取得の競合対策: 前回リクエストを中断し、古い応答が新しい
+  /* 🔌 取得の競合対策: 前回リクエストを中断し、古い応答が新しい
      フィルタ結果を上書きしないようにする。
-     ------------------ */
+   */
   const abortRef = useRef<AbortController | null>(null);
   const reload = useCallback(async () => {
     abortRef.current?.abort();
@@ -136,10 +129,9 @@ export function App() {
     };
   }, [reload]);
 
-  /* ------------------
-     SSEは severity 変更で張り替えない（再接続のたびに再生バッファを
+  /* 📡 SSEは severity 変更で張り替えない（再接続のたびに再生バッファを
      消費する）。イベントの連打はデバウンスして1回の再取得にまとめる。
-     ------------------ */
+   */
   useEffect(() => {
     const es = new EventSource('/api/v1/stream');
     let debounce: ReturnType<typeof setTimeout> | undefined;
@@ -164,7 +156,7 @@ export function App() {
   const counts = useMemo(() => {
     const ok = sources.filter(s => s.health === 'ok').length;
     const err = sources.filter(s => s.health === 'error').length;
-    // キー未設定（無効・不明）は分母から外し、実働経路だけ数える。
+    // ⚙️ キー未設定（無効・不明）は分母から外し、実働経路だけ数える。
     return {ok, err, total: ok + err};
   }, [sources]);
 
@@ -173,22 +165,19 @@ export function App() {
     [sources],
   );
 
-  /* ------------------
-     常時表示は投影専用の全画面レイアウトで、通常の見出しや
+  /* 🖥️ 常時表示は投影専用の全画面レイアウトで、通常の見出しや
      タブは出さない（戻る導線は画面内の操作ボタンに置く）。
-     ------------------ */
-  /* ------------------
-     Androidアプリ等の別オリジン実行では接続先サーバーが要る。
+   */
+  /* 🔌 Androidアプリ等の別オリジン実行では接続先サーバーが要る。
      未設定の初回は入力を促し、変更後は再読み込みして張り替える。
-     ------------------ */
-  /* ------------------
-     window.prompt はAndroid WebViewで使えないため、画面内の
+   */
+  /* ⚙️ window.prompt はAndroid WebViewで使えないため、画面内の
      入力欄で接続先を受け取る。未設定の初回は自動で開く。
-     ------------------ */
+   */
   const editApiBase = () => setApiBaseDraft(apiBase() || 'http://atlas:8787');
   useEffect(() => {
     if (isNativeShell() && !apiBase()) editApiBase();
-    // 初回だけ促す。
+    // 💡 初回だけ促す。
   }, []);
 
   if (tab === 'display') return <DisplayView />;

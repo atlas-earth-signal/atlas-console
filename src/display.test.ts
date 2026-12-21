@@ -41,10 +41,8 @@ function ev(partial: Partial<EventDto>): EventDto {
 
 describe('display mode helpers', () => {
   test('japan range covers Okinawa to offshore Hokkaido', () => {
-    // ------------------
-    // 与那国島・沖縄本島・北海道東方沖（東経147度）が
+    // 🖥️ 与那国島・沖縄本島・北海道東方沖（東経147度）が
     // 全国表示の範囲内にあること。
-    // ------------------
     for (const [lon, lat] of [
       [122.9, 24.5],
       [127.7, 26.2],
@@ -58,10 +56,8 @@ describe('display mode helpers', () => {
   });
 
   test('far-field tsunami stays a domestic alert', () => {
-    // ------------------
-    // カムチャツカ震源の津波報は震度点を持たないが、日本向け
+    // 🌋 カムチャツカ震源の津波報は震度点を持たないが、日本向け
     // 警報として国内関連に残ること。通常の海外小地震は落ちる。
-    // ------------------
     expect(
       isJapanEvent(ev({kind: 'tsunami', latitude: 52.5, longitude: 160.0})),
     ).toBe(true);

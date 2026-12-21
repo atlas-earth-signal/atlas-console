@@ -1,7 +1,6 @@
-/* ------------------
-   タイル地図の投影・ビューポート・画面クラスタリング。
+/* 🗺️ タイル地図の投影・ビューポート・画面クラスタリング。
    模式図側（map.ts）とは分離し、共有の型と判定だけを import する。
-   ------------------ */
+ */
 import type {EventDto} from './common.ts';
 import {
   compareEvents,
@@ -10,43 +9,32 @@ import {
   type MapRange,
 } from './map.ts';
 
-/* ------------------
-   実タイルレイヤー用のスリッピーマップ（Web Mercator）ヘルパー。
+/* 🗺️ 実タイルレイヤー用のスリッピーマップ（Web Mercator）ヘルパー。
    Leafletではなく自前実装: タイル計算は小さく、これにより
    コンソールを依存なしに保てる（バンドルサイズ、ライセンス、
    単一バイナリ配布）。タイルはブラウザが提供元から直接読み込み、
    ATLASサーバーが中継することは決してない。
-   ------------------ */
+ */
 
 /**
- * ------------------
- * タイル1枚のピクセル数（256）。Web Mercatorの標準値。
- * ------------------
+ * 🗺️ タイル1枚のピクセル数（256）。Web Mercatorの標準値。
  */
 export const TILE_SIZE = 256;
 /**
- * ------------------
- * タイル地図の最小ズーム。
- * ------------------
+ * 🗺️ タイル地図の最小ズーム。
  */
 export const MIN_ZOOM = 4;
 /**
- * ------------------
- * タイル地図の最大ズーム。レイヤーごとの上限でさらに絞る。
- * ------------------
+ * 🗺️ タイル地図の最大ズーム。レイヤーごとの上限でさらに絞る。
  */
 export const MAX_ZOOM = 18;
 /**
- * ------------------
- * Web Mercatorの緯度上限。
- * ------------------
+ * 🗺️ Web Mercatorの緯度上限。
  */
 export const MAX_MERCATOR_LAT = 85.05112878;
 
 /**
- * ------------------
- * タイル地図の表示状態。中心の経緯度とズームを持つ。
- * ------------------
+ * 🗺️ タイル地図の表示状態。中心の経緯度とズームを持つ。
  */
 export interface MapViewState {
   centerLon: number;
@@ -55,17 +43,13 @@ export interface MapViewState {
 }
 
 /**
- * ------------------
- * タイルレイヤーのID（地理院淡色・標準、OSM、カスタム、自前ホスト）。
- * ------------------
+ * 🗺️ タイルレイヤーのID（地理院淡色・標準、OSM、カスタム、自前ホスト）。
  */
 export type TileLayerId =
   'gsi-pale' | 'gsi-std' | 'osm' | 'custom' | 'self-hosted';
 
 /**
- * ------------------
- * タイルレイヤー1件の定義。URLテンプレートと出典表示を必ず持つ。
- * ------------------
+ * 🗺️ タイルレイヤー1件の定義。URLテンプレートと出典表示を必ず持つ。
  */
 export interface TileLayer {
   id: TileLayerId;
@@ -78,14 +62,12 @@ export interface TileLayer {
 }
 
 /**
- * -----------------------------------------------------------------
- * 組み込みタイルレイヤー。帰属表示は地図上に常時表示すること:
+ * ⚠️ 組み込みタイルレイヤー。帰属表示は地図上に常時表示すること:
  * GSIタイルはリアルタイム読込時に「国土地理院」のクレジットと
  * タイル一覧ページへのリンクが必要。OSMタイルは
  * 「© OpenStreetMap contributors」が必要。両提供元とも一括ダウンロード/
  * 先読みは禁止 — 現在のビューポート内のタイルだけを、通常の
  * 閲覧頻度で要求する。
- * -----------------------------------------------------------------
  */
 export const TILE_LAYERS: TileLayer[] = [
   {
@@ -118,18 +100,14 @@ export const TILE_LAYERS: TileLayer[] = [
 ];
 
 /**
- * ------------------
- * IDから組み込みタイルレイヤーを引く。無ければnull。
- * ------------------
+ * 🗺️ IDから組み込みタイルレイヤーを引く。無ければnull。
  */
 export function tileLayerById(id: string): TileLayer | null {
   return TILE_LAYERS.find(l => l.id === id) ?? null;
 }
 
 /**
- * ------------------
- * ズームをレイヤーの許容範囲へ丸める。
- * ------------------
+ * 💡 ズームをレイヤーの許容範囲へ丸める。
  */
 export function clampZoom(zoom: number, layer?: TileLayer | null): number {
   const layerMin =
@@ -142,10 +120,9 @@ export function clampZoom(zoom: number, layer?: TileLayer | null): number {
   return Math.min(max, Math.max(min, Math.round(zoom)));
 }
 
-/* ------------------
-   投影計算用のズーム正規化。UIの表示範囲（MIN/MAX_ZOOM）とは別に、
+/* 🔄 投影計算用のズーム正規化。UIの表示範囲（MIN/MAX_ZOOM）とは別に、
    数学的には 0..22 を受け付け、NaN/巨大値だけを弾く。
-   ------------------ */
+ */
 function sanitizeZoom(zoom: number): number {
   return Number.isFinite(zoom)
     ? Math.min(22, Math.max(0, Math.round(zoom)))
@@ -153,9 +130,7 @@ function sanitizeZoom(zoom: number): number {
 }
 
 /**
- * ------------------
- * 緯度をWeb Mercatorで描ける範囲へ丸める。
- * ------------------
+ * 🗺️ 緯度をWeb Mercatorで描ける範囲へ丸める。
  */
 export function clampLat(lat: number): number {
   if (!Number.isFinite(lat)) return 0;
@@ -163,14 +138,10 @@ export function clampLat(lat: number): number {
 }
 
 /*
- * ------------------
- * 経度を [-180, 180] へ正規化する（日付変更線跨ぎ対応）。
- * ------------------
+ * 🗺️ 経度を [-180, 180] へ正規化する（日付変更線跨ぎ対応）。
  */
 /**
- * ------------------
- * 経度を-180〜180度へ正規化する（日付変更線を跨ぐ表示に対応）。
- * ------------------
+ * 🗺️ 経度を-180〜180度へ正規化する（日付変更線を跨ぐ表示に対応）。
  */
 export function normalizeLon(lon: number): number {
   if (!Number.isFinite(lon)) return 0;
@@ -178,9 +149,7 @@ export function normalizeLon(lon: number): number {
 }
 
 /**
- * ------------------
- * 経緯度 -> `zoom` でのワールドピクセル座標（256pxタイル）。
- * ------------------
+ * 🗺️ 経緯度 -> `zoom` でのワールドピクセル座標（256pxタイル）。
  */
 export function lonLatToWorldPx(
   lon: number,
@@ -204,9 +173,7 @@ export function lonLatToWorldPx(
 }
 
 /**
- * ------------------
- * `zoom` でのワールドピクセル座標 -> 経緯度。
- * ------------------
+ * 🗺️ `zoom` でのワールドピクセル座標 -> 経緯度。
  */
 export function worldPxToLonLat(
   x: number,
@@ -221,9 +188,7 @@ export function worldPxToLonLat(
 }
 
 /**
- * ------------------
- * `zoom` で経緯度を含むXYZタイル座標。
- * ------------------
+ * 🗺️ `zoom` で経緯度を含むXYZタイル座標。
  */
 export function tileCoordFor(
   lon: number,
@@ -241,9 +206,7 @@ export function tileCoordFor(
 }
 
 /**
- * ------------------
- * タイル座標からレイヤーのURLを作る。テンプレートの{z}/{x}/{y}を置き換える。
- * ------------------
+ * 🗺️ タイル座標からレイヤーのURLを作る。テンプレートの{z}/{x}/{y}を置き換える。
  */
 export function tileUrl(
   template: string,
@@ -258,18 +221,14 @@ export function tileUrl(
 }
 
 /**
- * ------------------
- * ビューポートを覆うタイル1枚分。座標と画面上の配置を持つ。
- * ------------------
+ * 🗺️ ビューポートを覆うタイル1枚分。座標と画面上の配置を持つ。
  */
 export interface ViewportTile {
   z: number;
   x: number;
   y: number;
   /**
-   * ------------------
-   * ビューポート内でのタイル左上隅の位置（px）。
-   * ------------------
+   * 🗺️ ビューポート内でのタイル左上隅の位置（px）。
    */
   left: number;
   top: number;
@@ -277,11 +236,9 @@ export interface ViewportTile {
 }
 
 /**
- * ---------------------------------------------------------------
- * `view` を中心とする `width`×`height` ビューポートを覆うタイル。
+ * 🗺️ `view` を中心とする `width`×`height` ビューポートを覆うタイル。
  * 返すのはビューポート内タイルのみ（部分表示の端タイル1枚を超える
  * 先読み余白なし）。提供元の一括ダウンロード規則に従う。
- * ---------------------------------------------------------------
  */
 export function tilesForViewport(
   view: MapViewState,
@@ -296,9 +253,7 @@ export function tilesForViewport(
   )
     return [];
   /*
-   * ------------------
-   * 巨大なビューポート指定でタイルを無制限に生成しない。
-   * ------------------
+   * 🗺️ 巨大なビューポート指定でタイルを無制限に生成しない。
    */
   width = Math.min(width, 8192);
   height = Math.min(height, 8192);
@@ -328,9 +283,7 @@ export function tilesForViewport(
 }
 
 /**
- * ------------------
- * 経緯度の画面位置（ビューポート内px）。
- * ------------------
+ * 🗺️ 経緯度の画面位置（ビューポート内px）。
  */
 export function lonLatToScreen(
   lon: number,
@@ -345,9 +298,7 @@ export function lonLatToScreen(
 }
 
 /**
- * ------------------
- * `range` を `width`×`height` ビューポートへ収めるビュー。
- * ------------------
+ * 🔌 `range` を `width`×`height` ビューポートへ収めるビュー。
  */
 export function viewForRange(
   range: MapRange,
@@ -374,9 +325,7 @@ export function viewForRange(
 }
 
 /**
- * ------------------
- * 位置のある全イベントを収めるビュー。位置が無ければnull。
- * ------------------
+ * 💡 位置のある全イベントを収めるビュー。位置が無ければnull。
  */
 export function viewForEvents(
   events: EventDto[],
@@ -386,11 +335,10 @@ export function viewForEvents(
 ): MapViewState | null {
   const located = events.filter(hasPosition);
   if (!located.length) return null;
-  /* ------------------
-     日付変更線を跨ぐ集合（179°と-179°）で地球の反対側を中心に
+  /* 🗺️ 日付変更線を跨ぐ集合（179°と-179°）で地球の反対側を中心に
      しないよう、最初の点の経度を基準に ±180° へ展開してから
      範囲を求め、中心は正規化して返す。
-     ------------------ */
+   */
   const baseLon = located[0]!.longitude!;
   const unwrap = (lon: number) => baseLon + normalizeLon(lon - baseLon);
   let minLon = Infinity,
@@ -423,9 +371,7 @@ export function viewForEvents(
 }
 
 /**
- * ------------------
- * `view` を画面ピクセル分パンする（地図をdx,dyドラッグすると中心は-dx,-dy移動）。
- * ------------------
+ * 🗺️ `view` を画面ピクセル分パンする（地図をdx,dyドラッグすると中心は-dx,-dy移動）。
  */
 export function panView(
   view: MapViewState,
@@ -442,10 +388,8 @@ export function panView(
 }
 
 /**
- * ----------------------------------------------------------
- * 画面点(px,py)の下の経緯度を固定してズームする。
+ * 🗺️ 画面点(px,py)の下の経緯度を固定してズームする。
  * `width`/`height` はビューポートサイズ（px）。
- * ----------------------------------------------------------
  */
 export function zoomViewAt(
   view: MapViewState,
@@ -478,16 +422,12 @@ export function zoomViewAt(
 }
 
 /**
- * ------------------
- * 画面ピクセルで束ねたイベントのまとまり。代表位置と最大重要度を持つ。
- * ------------------
+ * 🖥️ 画面ピクセルで束ねたイベントのまとまり。代表位置と最大重要度を持つ。
  */
 export interface ScreenCluster {
   key: string;
   /**
-   * ------------------
-   * ビューポート内の画面px。
-   * ------------------
+   * 🔌 ビューポート内の画面px。
    */
   x: number;
   y: number;
@@ -498,11 +438,9 @@ export interface ScreenCluster {
 }
 
 /**
- * ------------------------------------------------------------------
- * タイル地図用の画面ピクセルでのグリッドクラスタリング。ズームが
+ * 🗺️ タイル地図用の画面ピクセルでのグリッドクラスタリング。ズームが
  * 上がるとセルサイズが縮みクラスタが自然に分かれる。高ズームでは
  * 大半が個別マーカーになる。O(n) — 1,000件超でも問題ない。
- * ------------------------------------------------------------------
  */
 export function clusterEventsScreen(
   events: EventDto[],

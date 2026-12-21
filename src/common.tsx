@@ -1,11 +1,10 @@
 import {useEffect, useMemo, useRef, useState} from 'react';
 import {TOKEN_KEY} from './common.ts';
 
-/* ------------------
-   純粋ヘルパーはcommon.tsに分離した（Node.jsテスト対応）。
+/* 🧪 純粋ヘルパーはcommon.tsに分離した（Node.jsテスト対応）。
    画面側のimport先を変えずに済むよう、ここから再exportする。
    フックと部品だけがこのファイルの実体である。
-   ------------------ */
+ */
 export {
   KINDS,
   REVIEW_STATUS_LABEL,
@@ -22,15 +21,12 @@ export {
 } from './common.ts';
 export type {EventDto} from './common.ts';
 
-/* ------------------
-   画面の再取得競合対策。新しい取得を始めたら前回を中断し、
+/* 🖥️ 画面の再取得競合対策。新しい取得を始めたら前回を中断し、
    古い応答（フィルタ変更前の結果など）が画面を上書きしない。
    アンマウント時も中断する。
-   ------------------ */
+ */
 /**
- * ------------------
- * 再取得の競合対策フック。前回リクエストを中断し、古い応答で画面を上書きさせない。
- * ------------------
+ * 🔌 再取得の競合対策フック。前回リクエストを中断し、古い応答で画面を上書きさせない。
  */
 export function useLatestRequest(): {
   begin: () => AbortSignal;
@@ -39,9 +35,7 @@ export function useLatestRequest(): {
   const ref = useRef<AbortController | null>(null);
   useEffect(() => () => ref.current?.abort(), []);
   /*
-   * ------------------
-   * 参照を安定させ、依存配列へ素直に入れられるようにする。
-   * ------------------
+   * 💡 参照を安定させ、依存配列へ素直に入れられるようにする。
    */
   return useMemo(
     () => ({
@@ -57,11 +51,10 @@ export function useLatestRequest(): {
   );
 }
 
-/* ------------------
-   adminトークンはsessionStorageのみに保持（全画面で同一キー）。
+/* 🔐 adminトークンはsessionStorageのみに保持（全画面で同一キー）。
    ストレージが使えない環境（プライバシー設定等）では例外で画面を
    落とさず、メモリ内だけの保持へ倒す。
-   ------------------ */
+ */
 function readStoredToken(): string {
   try {
     return sessionStorage.getItem(TOKEN_KEY) ?? '';
@@ -71,9 +64,7 @@ function readStoredToken(): string {
 }
 
 /**
- * ------------------
- * 管理者トークンの保持フック。sessionStorageだけに保存し、使えない環境ではメモリ内だけに留める。
- * ------------------
+ * 🔐 管理者トークンの保持フック。sessionStorageだけに保存し、使えない環境ではメモリ内だけに留める。
  */
 export function useAdminToken(): [string, (value: string) => void] {
   const [token, setToken] = useState(readStoredToken);
@@ -83,9 +74,7 @@ export function useAdminToken(): [string, (value: string) => void] {
       else sessionStorage.removeItem(TOKEN_KEY);
     } catch {
       /*
-       * ------------------
-       * 保存できなくてもこのタブ内では使える。
-       * ------------------
+       * 📁 保存できなくてもこのタブ内では使える。
        */
     }
     setToken(value);
@@ -94,9 +83,7 @@ export function useAdminToken(): [string, (value: string) => void] {
 }
 
 /**
- * ------------------
- * 管理者トークンの入力欄。適用とクリア、保存先の説明を含む。
- * ------------------
+ * 🔐 管理者トークンの入力欄。適用とクリア、保存先の説明を含む。
  */
 export function TokenForm({
   token,
@@ -115,9 +102,7 @@ export function TokenForm({
         onSubmit={e => {
           e.preventDefault();
           /*
-           * ------------------
-           * 空入力の「適用」で設定済みトークンを消さない。
-           * ------------------
+           * 🔐 空入力の「適用」で設定済みトークンを消さない。
            */
           if (!input.trim() && token) return;
           onApply(input.trim());

@@ -1,20 +1,14 @@
 /**
- * ------------------
- * アーカイブ検索画面用の純粋ヘルパー。
- * ------------------
+ * 🖥️ アーカイブ検索画面用の純粋ヘルパー。
  */
 import type {EventDto} from './common.ts';
 import {clampPageLimit, clampPageOffset} from './delivery.ts';
 
 /**
- * ------------------
- * アーカイブ検索の条件。期間・情報源・種別・重要度・状態・キーワードとページング。
- * ------------------
+ * 📥 アーカイブ検索の条件。期間・情報源・種別・重要度・状態・キーワードとページング。
  */
 export interface ArchiveFilter {
-  // ------------------
-  // datetime-local値または ""
-  // ------------------
+  // 💡 datetime-local値または ""
   from: string;
   to: string;
   source: string;
@@ -27,9 +21,7 @@ export interface ArchiveFilter {
 }
 
 /**
- * ------------------
- * アーカイブ検索APIの応答。項目一覧・全件数・ページング情報を持つ。
- * ------------------
+ * 🔌 アーカイブ検索APIの応答。項目一覧・全件数・ページング情報を持つ。
  */
 export interface ArchiveResponse {
   items: EventDto[];
@@ -39,9 +31,7 @@ export interface ArchiveResponse {
 }
 
 /**
- * ------------------
- * datetime-local（現地壁時計時刻）-> ISO文字列。未設定/不正時は ""。
- * ------------------
+ * ⚙️ datetime-local（現地壁時計時刻）-> ISO文字列。未設定/不正時は ""。
  */
 export function localToIso(value: string): string {
   if (!value) return '';
@@ -50,9 +40,7 @@ export function localToIso(value: string): string {
 }
 
 /**
- * ------------------
- * 検索条件からアーカイブAPIのパスを作る。空の条件は付けない。
- * ------------------
+ * 🔌 検索条件からアーカイブAPIのパスを作る。空の条件は付けない。
  */
 export function archivePath(filter: ArchiveFilter): string {
   const q = new URLSearchParams();
@@ -72,9 +60,7 @@ export function archivePath(filter: ArchiveFilter): string {
 }
 
 /**
- * ------------------
- * 何か絞り込み条件が付いているか。空結果の案内文の出し分けに使う。
- * ------------------
+ * 💡 何か絞り込み条件が付いているか。空結果の案内文の出し分けに使う。
  */
 export function hasActiveFilter(filter: ArchiveFilter): boolean {
   return Boolean(

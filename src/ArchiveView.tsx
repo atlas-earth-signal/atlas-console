@@ -41,9 +41,7 @@ type LoadState =
   | {status: 'ok'; data: ArchiveResponse};
 
 /**
- * ------------------
- * アーカイブ検索画面。期間・情報源・種別・重要度・状態・キーワードで絞り込む。
- * ------------------
+ * 🖥️ アーカイブ検索画面。期間・情報源・種別・重要度・状態・キーワードで絞り込む。
  */
 export function ArchiveView({sourceNames}: {sourceNames: Map<string, string>}) {
   const [token, applyToken] = useAdminToken();

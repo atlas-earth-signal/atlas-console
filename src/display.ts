@@ -1,17 +1,12 @@
-/* ==============================
-   常時表示モード（純粋ヘルパー）
-   ============================== */
-/* ------------------
-   プロジェクター等への常時表示向け。全情報源・全種別を監視し、
+/* 🖥️ 常時表示モード（純粋ヘルパー） */
+/* 🖥️ プロジェクター等への常時表示向け。全情報源・全種別を監視し、
    注目すべき事象へ自動で焦点を合わせ、状況を文章で要約する
    「自律監視」画面の判断材料をここで作る。Reactには依存しない。
-   ------------------ */
+ */
 import type {EventDto} from './common.ts';
 
 /**
- * ------------------
- * 震度クラスの弱い順。色とラベルは速報カード・分布図と揃える。
- * ------------------
+ * 🌋 震度クラスの弱い順。色とラベルは速報カード・分布図と揃える。
  */
 export const INTENSITY_ORDER = [
   '1',
@@ -26,9 +21,7 @@ export const INTENSITY_ORDER = [
 ] as const;
 
 /**
- * ------------------
- * 震度分布図の塗り色（delivery の DISTRIBUTION_COLORS と同値）。
- * ------------------
+ * 🌋 震度分布図の塗り色（delivery の DISTRIBUTION_COLORS と同値）。
  */
 export const INTENSITY_COLORS: Record<string, string> = {
   '1': '#9aa5b1',
@@ -43,9 +36,7 @@ export const INTENSITY_COLORS: Record<string, string> = {
 };
 
 /**
- * ------------------
- * 震度クラスキーから表示ラベルへの対応。
- * ------------------
+ * 🌋 震度クラスキーから表示ラベルへの対応。
  */
 export const INTENSITY_LABELS: Record<string, string> = {
   '1': '1',
@@ -67,9 +58,7 @@ const INTENSITY_ALIASES: Record<string, string> = {
 };
 
 /**
- * ------------------
- * 震度表記（"5弱" / "5-"）をクラスキーへ正規化する。不明はnull。
- * ------------------
+ * 🌋 震度表記（"5弱" / "5-"）をクラスキーへ正規化する。不明はnull。
  */
 export function intensityKey(value: string | null | undefined): string | null {
   if (!value) return null;
@@ -80,9 +69,7 @@ export function intensityKey(value: string | null | undefined): string | null {
 }
 
 /**
- * ------------------
- * 震度の強さ（弱い順の添字）。不明は -1。
- * ------------------
+ * 🌋 震度の強さ（弱い順の添字）。不明は -1。
  */
 export function intensityRank(value: string | null | undefined): number {
   const key = intensityKey(value);
@@ -90,9 +77,7 @@ export function intensityRank(value: string | null | undefined): number {
 }
 
 /**
- * ------------------
- * 津波区分の日本語表示。
- * ------------------
+ * 🌊 津波区分の日本語表示。
  */
 export const TSUNAMI_LABEL: Record<string, string> = {
   none: '津波の心配はありません',
@@ -104,9 +89,7 @@ export const TSUNAMI_LABEL: Record<string, string> = {
 };
 
 /**
- * ------------------
- * 種別の日本語表示（常時表示の要約・ティッカー用）。
- * ------------------
+ * 🖥️ 種別の日本語表示（常時表示の要約・ティッカー用）。
  */
 export const KIND_LABEL: Record<string, string> = {
   quake: '地震',
@@ -154,9 +137,7 @@ const SEVERITY_RANK: Record<string, number> = {
 };
 
 /**
- * ------------------
- * 重要度の強さ。不明は情報扱い。
- * ------------------
+ * 💡 重要度の強さ。不明は情報扱い。
  */
 export function severityRankOf(severity: string): number {
   return Object.hasOwn(SEVERITY_RANK, severity) ? SEVERITY_RANK[severity]! : 0;
@@ -168,11 +149,9 @@ function eventTime(e: EventDto): number {
 }
 
 /**
- * ------------------------------------------------------------------
- * 同じ地震を複数経路が報じた重複を束ねる。発生分・震源地名・
+ * 🌋 同じ地震を複数経路が報じた重複を束ねる。発生分・震源地名・
  * マグニチュード（小数1桁）が同じものは同一とみなし、観測点別
  * 震度を持つ報、最大震度を持つ報の順に代表を選ぶ。新しい順に返す。
- * ------------------------------------------------------------------
  */
 export function dedupeQuakes(events: EventDto[]): EventDto[] {
   const quakes = events.filter(e => e.kind === 'quake');
@@ -193,22 +172,18 @@ export function dedupeQuakes(events: EventDto[]): EventDto[] {
 }
 
 /**
- * ------------------------------------------------------------------
- * 日本周辺の事象か。常時表示・配信画面は日本の地震を主役にするため、
+ * 🌋 日本周辺の事象か。常時表示・配信画面は日本の地震を主役にするため、
  * 海外地震（USGS等）は震度情報があるか大規模な場合だけ扱い、
  * 通常は日本周辺の地震を最新・リストに使う。津波・EEW・地震
  * 関連情報は日本向け警報なので、震源が遠方（カムチャツカ・
  * チリ等）でも国内関連として扱う。位置が無いものは国内情報と
  * みなす。
- * ------------------------------------------------------------------
  */
 export function isJapanEvent(e: EventDto): boolean {
   if (e.intensityPoints?.length || e.maxIntensity) return true;
-  // ------------------
-  // 日本向け警報は震源位置によらず国内関連。遠方津波は震度点を
+  // 🌋 日本向け警報は震源位置によらず国内関連。遠方津波は震度点を
   // 持たず震源座標だけのため、座標箱だけで判定すると大バナー・
   // 焦点・警報音から落ちていた。
-  // ------------------
   if (e.kind === 'tsunami' || e.kind === 'eew' || e.kind === 'quake-advisory') {
     return true;
   }
@@ -219,10 +194,8 @@ export function isJapanEvent(e: EventDto): boolean {
     Number.isFinite(e.latitude) &&
     Number.isFinite(e.longitude)
   ) {
-    // ------------------
-    // 千島・カムチャツカ沖、南鳥島、台湾東部まで含む日本周辺の
+    // 🌋 千島・カムチャツカ沖、南鳥島、台湾東部まで含む日本周辺の
     // 海溝帯。狭い箱では国内向け情報の震源が海外扱いになっていた。
-    // ------------------
     return (
       e.latitude >= 18 &&
       e.latitude <= 56 &&
@@ -230,16 +203,12 @@ export function isJapanEvent(e: EventDto): boolean {
       e.longitude <= 162
     );
   }
-  /* ------------------
-     位置が無い警報・注意報等は国内情報として扱う。
-     ------------------ */
+  /* ⚠️ 位置が無い警報・注意報等は国内情報として扱う。 */
   return true;
 }
 
 /**
- * ------------------
- * 都道府県ごとの最大震度（クラスキー）。震度分布図の塗り分け用。
- * ------------------
+ * 🌋 都道府県ごとの最大震度（クラスキー）。震度分布図の塗り分け用。
  */
 export function prefIntensity(e: EventDto | null): Map<string, string> {
   const out = new Map<string, string>();
@@ -255,9 +224,7 @@ export function prefIntensity(e: EventDto | null): Map<string, string> {
 }
 
 /**
- * ------------------
- * 地図の表示範囲（経緯度）。
- * ------------------
+ * 🗺️ 地図の表示範囲（経緯度）。
  */
 export interface DisplayRange {
   minLon: number;
@@ -267,16 +234,12 @@ export interface DisplayRange {
 }
 
 /**
- * ------------------
- * 全国表示の既定範囲（沖縄〜北海道）。
- * ------------------
+ * ⚙️ 全国表示の既定範囲（沖縄〜北海道）。
  */
 export const JAPAN_RANGE: DisplayRange = {
-  // ------------------
-  // 与那国島（東経122.9度・北緯24.5度）から北海道東方沖
+  // 🌋 与那国島（東経122.9度・北緯24.5度）から北海道東方沖
   // （東経147度超）まで。狭い範囲では沖縄・奄美と海溝側の
   // 震源が全国表示・ミニマップから切り落とされていた。
-  // ------------------
   minLon: 122.5,
   maxLon: 150.5,
   minLat: 23.5,
@@ -284,11 +247,9 @@ export const JAPAN_RANGE: DisplayRange = {
 };
 
 /**
- * ------------------------------------------------------------------
- * 焦点イベントへ地図を寄せる範囲。震度観測県のラベル位置と震源を
+ * 🌋 焦点イベントへ地図を寄せる範囲。震度観測県のラベル位置と震源を
  * 包み、最小の広がりを確保して余白を付ける。位置情報が無ければ
  * 全国表示へ倒す。
- * ------------------------------------------------------------------
  */
 export function fitRange(
   focus: EventDto | null,
@@ -313,9 +274,7 @@ export function fitRange(
   let maxLon = Math.max(...points.map(p => p[0]));
   let minLat = Math.min(...points.map(p => p[1]));
   let maxLat = Math.max(...points.map(p => p[1]));
-  /* ------------------
-     最小の広がり: 近すぎるズームで周辺が見えなくならないようにする。
-     ------------------ */
+  /* 💡 最小の広がり: 近すぎるズームで周辺が見えなくならないようにする。 */
   const minLonSpan = 5.5;
   const minLatSpan = 4.2;
   if (maxLon - minLon < minLonSpan) {
@@ -336,11 +295,9 @@ export function fitRange(
     minLat: minLat - padLat,
     maxLat: maxLat + padLat,
   };
-  // ------------------
-  // 遠方震源（カムチャツカ等）と国内観測県を両方入れると
+  // 🌋 遠方震源（カムチャツカ等）と国内観測県を両方入れると
   // 日本列島が小さくなり過ぎる。広がりに上限を付け、震源を
   // 中心に寄せる（国内側は全国表示とミニマップで示す）。
-  // ------------------
   const maxLonSpan = 30;
   const maxLatSpan = 22;
   if (
@@ -368,11 +325,9 @@ export function fitRange(
 }
 
 /**
- * ------------------------------------------------------------------
- * 自律監視の焦点選定。直近6時間で最も重要度の高い有効イベントを
+ * 🌋 自律監視の焦点選定。直近6時間で最も重要度の高い有効イベントを
  * 優先し、同点は新しい順。無ければ最新地震、それも無ければ
  * 最新イベント。平常時は最新地震へ寄せた画面になる。
- * ------------------------------------------------------------------
  */
 export function pickFocus(
   events: EventDto[],
@@ -397,9 +352,7 @@ export function pickFocus(
 }
 
 /**
- * ------------------
- * 情報源の稼働状況（要約文の材料）。
- * ------------------
+ * 📥 情報源の稼働状況（要約文の材料）。
  */
 export interface SourceHealth {
   total: number;
@@ -409,11 +362,9 @@ export interface SourceHealth {
 }
 
 /**
- * ------------------------------------------------------------------
- * 状況要約の文章を組み立てる。全種別の直近動向、最大震度、
+ * 🌋 状況要約の文章を組み立てる。全種別の直近動向、最大震度、
  * 有効な警戒情報、情報源の稼働を短い文で並べる。データから
  * 機械的に作る要約であり、推測は混ぜない。
- * ------------------------------------------------------------------
  */
 export function summarize(
   events: EventDto[],
@@ -476,9 +427,7 @@ export function summarize(
 }
 
 /**
- * ------------------
- * 新年までの残り時間の表示（常時表示の時計脇）。
- * ------------------
+ * 🕐 新年までの残り時間の表示（常時表示の時計脇）。
  */
 export function newYearCountdown(now: Date): string {
   const target = new Date(now.getFullYear() + 1, 0, 1);
@@ -491,9 +440,7 @@ export function newYearCountdown(now: Date): string {
 }
 
 /**
- * ------------------
- * 深さの表示。「ごく浅い」は10km未満の慣用表現に寄せる。
- * ------------------
+ * 🖥️ 深さの表示。「ごく浅い」は10km未満の慣用表現に寄せる。
  */
 export function depthText(depthKm: number | null | undefined): string {
   if (typeof depthKm !== 'number' || !Number.isFinite(depthKm)) return '';
@@ -502,9 +449,7 @@ export function depthText(depthKm: number | null | undefined): string {
 }
 
 /**
- * ------------------
- * 日時の表示（2026/12/16 13:30 形式、常時表示用）。
- * ------------------
+ * 🕐 日時の表示（2026/12/16 13:30 形式、常時表示用）。
  */
 export function displayDateTime(iso: string | null | undefined): string {
   if (!iso) return '';
@@ -518,10 +463,8 @@ export function displayDateTime(iso: string | null | undefined): string {
 }
 
 /**
- * ------------------------------------------------------------------
- * 直近24時間の1時間ごとの地震回数（古い順、24要素）。
+ * 🌋 直近24時間の1時間ごとの地震回数（古い順、24要素）。
  * 配信画面の小さな棒グラフに使う。
- * ------------------------------------------------------------------
  */
 export function hourlyQuakeCounts(quakes: EventDto[], nowMs: number): number[] {
   const counts = new Array<number>(24).fill(0);
@@ -536,10 +479,8 @@ export function hourlyQuakeCounts(quakes: EventDto[], nowMs: number): number[] {
 }
 
 /**
- * ------------------------------------------------------------------
- * 観測点別震度を震度の強い順に束ねる。同じ震度の地点名を並べ、
+ * 🌋 観測点別震度を震度の強い順に束ねる。同じ震度の地点名を並べ、
  * 配信画面の情報パネルで読み上げ・表示しやすい形にする。
- * ------------------------------------------------------------------
  */
 export function intensityPointGroups(
   e: EventDto | null,
@@ -562,10 +503,8 @@ export function intensityPointGroups(
 }
 
 /**
- * ------------------------------------------------------------------
- * 情報パネルに出す警戒情報一覧。直近24時間で有効な中重要度以上を
+ * 🌋 情報パネルに出す警戒情報一覧。直近24時間で有効な中重要度以上を
  * 重要度順・新しい順に並べる（地震そのものは除く）。
- * ------------------------------------------------------------------
  */
 export function alertList(events: EventDto[], nowMs: number): EventDto[] {
   return events
@@ -587,9 +526,7 @@ export function alertList(events: EventDto[], nowMs: number): EventDto[] {
 }
 
 /**
- * ------------------
- * 発生からの経過時間の表示（配信画面の最新地震カード用）。
- * ------------------
+ * 🌋 発生からの経過時間の表示（配信画面の最新地震カード用）。
  */
 export function elapsedText(
   iso: string | null | undefined,
@@ -608,10 +545,8 @@ export function elapsedText(
 }
 
 /**
- * ------------------------------------------------------------------
- * その他情報パネル用。地震・警戒情報以外（台風・火山・停電・
+ * 🌋 その他情報パネル用。地震・警戒情報以外（台風・火山・停電・
  * 交通など）の直近24時間の動きを新しい順に並べる。
- * ------------------------------------------------------------------
  */
 export function otherInfoList(events: EventDto[], nowMs: number): EventDto[] {
   const seen = new Set<string>();
@@ -629,9 +564,7 @@ export function otherInfoList(events: EventDto[], nowMs: number): EventDto[] {
 }
 
 /**
- * ------------------
- * 総合警戒レベル。配信画面上部バーの色と表示に使う。
- * ------------------
+ * 📡 総合警戒レベル。配信画面上部バーの色と表示に使う。
  */
 export interface AlertLevel {
   level: 'normal' | 'caution' | 'warning' | 'danger';
@@ -639,10 +572,8 @@ export interface AlertLevel {
 }
 
 /**
- * ------------------------------------------------------------------
- * 直近の事象から総合警戒レベルを決める。EEW・津波警報・震度5弱
+ * ⚠️ 直近の事象から総合警戒レベルを決める。EEW・津波警報・震度5弱
  * 以上は危険、震度4や重要度highは警戒、震度3や中重要度は注意。
- * ------------------------------------------------------------------
  */
 export function alertLevel(
   events: EventDto[],
@@ -685,10 +616,8 @@ export function alertLevel(
 }
 
 /**
- * ------------------------------------------------------------------
- * 配信タイトル案。現在の状況から地震ライブらしい題名を作る。
+ * 🌋 配信タイトル案。現在の状況から地震ライブらしい題名を作る。
  * 配信者がコピーしてそのまま使える形にする。
- * ------------------------------------------------------------------
  */
 export function streamTitle(
   quakes: EventDto[],
@@ -706,11 +635,9 @@ export function streamTitle(
 }
 
 /**
- * ------------------
- * 読み上げ用に文を整える。単位・略語・記号を読みやすい形へ
+ * 🖥️ 読み上げ用に文を整える。単位・略語・記号を読みやすい形へ
  * 置き換え、長すぎる本文は先頭の文だけに短縮する。
  * 字幕表示には元の文を使い、音声だけこちらを使う。
- * ------------------
  */
 export function speechText(text: string): string {
   let out = text
@@ -748,9 +675,7 @@ export function speechText(text: string): string {
     .replace(/、+/g, '、')
     .replace(/。+/g, '。')
     .trim();
-  /* ------------------
-     長文は先頭3文・180文字まで。速報の要点だけ読む。
-     ------------------ */
+  /* 💡 長文は先頭3文・180文字まで。速報の要点だけ読む。 */
   const sentences = out.split('。').filter(Boolean);
   if (sentences.length > 3) out = `${sentences.slice(0, 3).join('。')}。`;
   if (out.length > 180) out = `${out.slice(0, 180)}。以下省略します。`;
@@ -758,10 +683,8 @@ export function speechText(text: string): string {
 }
 
 /**
- * ------------------
- * 停電マップ用に、停電イベントを都道府県別の戸数へ集計する。
+ * 💡 停電マップ用に、停電イベントを都道府県別の戸数へ集計する。
  * 戸数は本文・タイトルの「約○軒／○戸」表記から拾う。
- * ------------------
  */
 export const PREFECTURE_NAMES = [
   '北海道',
@@ -842,11 +765,9 @@ export function outageColor(households: number): string {
 }
 
 /**
- * ------------------
- * 強震モニタ風の推定震度円。震源からの距離で震度が
+ * 🌋 強震モニタ風の推定震度円。震源からの距離で震度が
  * 弱まる目安を同心円で示す（実測ではない推定表示）。
  * 半径は経度差換算の概算。
- * ------------------
  */
 export function kyoshinCircles(
   magnitude: number | null,
@@ -864,10 +785,8 @@ export function kyoshinCircles(
 }
 
 /**
- * ------------------
- * 地図層の定義。震度・停電・強震に加え、雨雲・台風・津波・
+ * 🌋 地図層の定義。震度・停電・強震に加え、雨雲・台風・津波・
  * 火山・河川・避難・交通・ヒート・海外を切り替えられる。
- * ------------------
  */
 export const MAP_LAYERS = [
   'quake',
@@ -912,9 +831,7 @@ export const LAYER_KINDS: Partial<Record<MapLayer, string[]>> = {
 };
 
 /**
- * ------------------
- * 避難・津波など、地域名から都道府県を塗る層の集計。
- * ------------------
+ * 🌊 避難・津波など、地域名から都道府県を塗る層の集計。
  */
 export function prefEventCounts(
   events: EventDto[],
@@ -932,11 +849,9 @@ export function prefEventCounts(
 }
 
 /**
- * ------------------
- * 海外地震層用の大陸輪郭（Natural Earth 110m land、
+ * 🌋 海外地震層用の大陸輪郭（Natural Earth 110m land、
  * パブリックドメイン。座標は小数1桁に丸めた簡略版で、
  * 南極は除く）。
- * ------------------
  */
 export const WORLD_LAND: [number, number][][] = [
   [
