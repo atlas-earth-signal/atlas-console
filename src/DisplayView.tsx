@@ -29,6 +29,8 @@ import {
   eewPrefIntensity,
   kindColor,
   kindGroup,
+  kindShortLabel,
+  targetPrefectures,
   refBanner,
   refPanelRows,
   refTitle,
@@ -1414,9 +1416,14 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
             ? focus
             : null
       : null;
-  const showIntensity = !refEvent || refEvent.kind === 'tsunami';
+  // 🌦️ 雨雲表示では地震の震度塗り・バッジ・震源×を出さない
+  // （雨雲の上に地震マーカーが浮いて見えるため）。
+  const showIntensity =
+    mapLayer !== 'rain' && (!refEvent || refEvent.kind === 'tsunami');
   const epicenterEvent =
-    eew ?? (refEvent && refEvent.kind !== 'tsunami' ? null : mapQuake);
+    mapLayer === 'rain'
+      ? null
+      : (eew ?? (refEvent && refEvent.kind !== 'tsunami' ? null : mapQuake));
   const epicenter =
     epicenterEvent &&
     typeof epicenterEvent.latitude === 'number' &&
@@ -1431,6 +1438,8 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
       : null;
   const refQuake =
     liveLayout && !eew && !refEvent && mapLayer !== 'rain' ? mapQuake : null;
+  // 🗺️ 焦点イベントの対象都道府県（警報等の対象県強調用）。
+  const targetPrefSet = targetPrefectures(refEvent);
 
   // 🌋 震源に近い県バッジの退避位置。周囲8方向の候補から、
   // 他の震度バッジ位置と最も離れるものを選ぶ（熊本バッジが
@@ -1533,7 +1542,14 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
                 ? ticker
                     .filter(e => e.kind !== 'global-alert')
                     .slice(0, 12)
-                    .map(e => ({event: e, quake: null as EventDto | null}))
+                    .map(e => ({
+                      event: e,
+                      // 🖥️ 地震行は表示モードによらず震度バッジ＋M表示。
+                      quake:
+                        e.kind === 'quake' || e.kind === 'eew'
+                          ? (e as EventDto | null)
+                          : null,
+                    }))
                 : quakes
                     .slice(0, 12)
                     .map(q => ({event: q, quake: q as EventDto | null}))
@@ -1572,7 +1588,7 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
                         borderColor: kindGroup(e.kind).accent,
                       }}
                     >
-                      {KIND_LABEL[e.kind] ?? e.kind}
+                      {kindShortLabel(e.kind)}
                     </span>
                   )}
                   <span>
@@ -1648,9 +1664,11 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
                           : LAYER_COLOR[mapLayer]
                         : scale && showIntensity
                           ? INTENSITY_COLORS[scale]
-                          : liveLayout
-                            ? '#2b2b2e'
-                            : '#33413a';
+                          : refEvent && targetPrefSet.has(p.name)
+                            ? kindGroup(refEvent.kind).accent
+                            : liveLayout
+                              ? '#2b2b2e'
+                              : '#33413a';
               return (
                 <path
                   key={p.name}
@@ -1662,21 +1680,27 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
                     layerCount ||
                     warnPrefSet.has(p.name)
                       ? 0.92
-                      : 1
+                      : refEvent && targetPrefSet.has(p.name)
+                        ? 0.55
+                        : 1
                   }
                   stroke={
                     eew && warnPrefSet.has(p.name)
                       ? '#ff2a2a'
-                      : liveLayout
-                        ? '#8a8a8a'
-                        : '#d7e3ee'
+                      : refEvent && targetPrefSet.has(p.name)
+                        ? kindGroup(refEvent.kind).accent
+                        : liveLayout
+                          ? '#8a8a8a'
+                          : '#d7e3ee'
                   }
                   strokeWidth={
                     eew && warnPrefSet.has(p.name)
                       ? 3.2
-                      : scale || outage
-                        ? 1.6
-                        : 1
+                      : refEvent && targetPrefSet.has(p.name)
+                        ? 2.6
+                        : scale || outage
+                          ? 1.6
+                          : 1
                   }
                 >
                   <title>
@@ -1875,6 +1899,7 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
               );
             })}
             {mapLayer !== 'world' &&
+              mapLayer !== 'rain' &&
               !(liveLayout && (eew || refQuake || refEvent)) &&
               quakes
                 .filter(
@@ -1909,6 +1934,7 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
                   );
                 })}
             {mapLayer !== 'world' &&
+              mapLayer !== 'rain' &&
               !(liveLayout && (eew || refQuake || refEvent)) &&
               markers.map(e => {
                 const p = project(e.longitude!, e.latitude!);
@@ -1970,6 +1996,16 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
                   base.x > MAP_W ||
                   base.y < 0 ||
                   base.y > MAP_H
+                ) {
+                  return null;
+                }
+                // 🗺️ 右パネルの下に隠れる県名は描かない
+                // （パネルは地図右端約2割・上部約7割を占める）。
+                if (
+                  liveLayout &&
+                  (eew || refEvent || refQuake || mapLayer === 'rain') &&
+                  base.x > MAP_W * 0.8 &&
+                  base.y < MAP_H * 0.74
                 ) {
                   return null;
                 }
@@ -2308,22 +2344,36 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
                       {row.label} <small>{row.en}</small>
                     </span>
                     <strong
-                      className={
+                      className={[
                         row.size === 'region'
                           ? 'display-ref-region'
                           : row.size === 'time'
                             ? 'display-ref-time'
                             : row.size === 'medium'
                               ? 'display-ref-medium'
-                              : undefined
-                      }
+                              : '',
+                        // 🖥️ 長い文字列値はフォントを落として
+                        // 意味の切れ目で折れるようにする。
+                        row.value.length > 12
+                          ? 'display-ref-xlong'
+                          : row.value.length > 8
+                            ? 'display-ref-long'
+                            : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' ')}
                     >
                       {refEvent.kind === 'volcano' &&
                       row.label === '噴火警戒レベル' ? (
                         <VolcanoPill level={Number(row.value)} />
                       ) : (
                         <>
-                          {row.value}
+                          {row.value.split(/(?<=・|、)/).map((part, i) => (
+                            <span key={i}>
+                              {part}
+                              <wbr />
+                            </span>
+                          ))}
                           {row.unit && <small>{row.unit}</small>}
                         </>
                       )}

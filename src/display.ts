@@ -390,6 +390,31 @@ export const KIND_LABEL: Record<string, string> = {
 };
 
 /**
+ * 🖥️ 左レールの種別チップ用短縮ラベル。長い種別名はチップ幅で
+ * 切れるため、意味が通る範囲で短くする。
+ */
+export const KIND_SHORT_LABEL: Record<string, string> = {
+  warning: '気象警報',
+  'record-rain': '記録的短時間大雨',
+  'quake-advisory': '地震関連',
+  'weather-info': '気象情報',
+  'telecom-outage': '通信障害',
+  'fdma-report': '消防庁',
+  'marine-warning': '海上警報',
+  'marine-forecast': '海上予報',
+  'road-closure': '通行止め',
+  'traffic-anomaly': '交通異常',
+  'global-alert': '海外災害',
+};
+
+/**
+ * 🖥️ 左レールチップの表示名（短縮ラベル優先）。
+ */
+export function kindShortLabel(kind: string): string {
+  return KIND_SHORT_LABEL[kind] ?? KIND_LABEL[kind] ?? kind;
+}
+
+/**
  * 🖥️ 参照デザイン右パネルの1行分。valueが無い項目は作らず、
  * DTO・本文にある値だけを出す（捏造しない）。
  */
@@ -453,9 +478,17 @@ export function refPanelRows(e: EventDto): RefPanelRow[] {
     unit?: string,
     size: RefPanelRow['size'] = 'big',
   ) => {
-    if (value !== null && value !== undefined && value !== '') {
-      rows.push({label, en, value, unit, size});
+    if (value === null || value === undefined || value === '') return;
+    // 🖥️ 同値の地域・現象行は1行にまとめる（対象予報区と対象沿岸、
+    // 対象区域と対象地域などが同じ値で並ぶのを防ぐ）。数値の
+    // 主指標は同値でも意味が違うため対象にしない。
+    if (
+      (size === 'medium' || size === 'region') &&
+      rows.some(r => r.value === value)
+    ) {
+      return;
     }
+    rows.push({label, en, value, unit, size});
   };
   // 🖥️ 数値の整形。null・NaNは行を出さないためのnullにする。
   const num = (v: number | null | undefined, digits = 0): string | null =>
@@ -491,11 +524,20 @@ export function refPanelRows(e: EventDto): RefPanelRow[] {
     );
   switch (e.kind) {
     case 'tsunami': {
+      // 🌊 区分は短い語で出す（長文だとパネルで不自然に折れる）。
+      const gradeShort: Record<string, string> = {
+        warning: '津波警報',
+        watch: '津波注意報',
+        none: '心配なし',
+        'non-effective': '若干の海面変動',
+        checking: '調査中',
+        unknown: '不明',
+      };
       push(
         '津波区分',
         'Tsunami',
         e.tsunamiStatus
-          ? (labelOf(TSUNAMI_LABEL, e.tsunamiStatus) ?? null)
+          ? (gradeShort[e.tsunamiStatus] ?? null)
           : (e.tsunamiGrade ?? bodyPhrase(e, /(津波警報|津波注意報|津波予報)/)),
         undefined,
         'medium',
@@ -926,14 +968,18 @@ export function refPanelRows(e: EventDto): RefPanelRow[] {
       break;
     }
   }
-  // 🖥️ 共通行: 重要度・状態・発表時刻。値が無いものは出さない。
-  push(
-    '重要度',
-    'Severity',
-    labelOf(SEVERITY_LABEL, e.severity) ?? null,
-    undefined,
-    'medium',
-  );
+  // 🖥️ 重要度・状態は参照デザインに無いため、主指標が少なく
+  // パネルが寂しい種別だけ補完として出す。発表時刻は常に出す。
+  const sparse = rows.length <= 1;
+  if (sparse) {
+    push(
+      '重要度',
+      'Severity',
+      labelOf(SEVERITY_LABEL, e.severity) ?? null,
+      undefined,
+      'medium',
+    );
+  }
   if (e.occurredAt && !Number.isNaN(Date.parse(e.occurredAt))) {
     const d = new Date(e.occurredAt);
     const pad = (n: number) => String(n).padStart(2, '0');
@@ -945,13 +991,15 @@ export function refPanelRows(e: EventDto): RefPanelRow[] {
       'time',
     );
   }
-  push(
-    '状態',
-    'Status',
-    labelOf(STATUS_LABEL, e.status) ?? null,
-    undefined,
-    'medium',
-  );
+  if (sparse) {
+    push(
+      '状態',
+      'Status',
+      labelOf(STATUS_LABEL, e.status) ?? null,
+      undefined,
+      'medium',
+    );
+  }
   return rows.slice(0, 7);
 }
 
@@ -1139,9 +1187,10 @@ export function fitRange(
   let maxLon = Math.max(...points.map(p => p[0]));
   let minLat = Math.min(...points.map(p => p[1]));
   let maxLat = Math.max(...points.map(p => p[1]));
-  /* 💡 最小の広がり: 近すぎるズームで周辺が見えなくならないようにする。 */
-  const minLonSpan = 5.5;
-  const minLatSpan = 4.2;
+  /* 💡 最小の広がり: 近すぎるズームで周辺が見えなくならないようにする。
+     台風は中心と本土の位置関係が見えるよう広めに取る。 */
+  const minLonSpan = focus.kind === 'typhoon' ? 12 : 5.5;
+  const minLatSpan = focus.kind === 'typhoon' ? 10 : 4.2;
   if (maxLon - minLon < minLonSpan) {
     const c = (minLon + maxLon) / 2;
     minLon = c - minLonSpan / 2;
@@ -1599,10 +1648,22 @@ export function nowcastFrames(
   const frames: NowcastFrame[] = [
     {basetime: obs.basetime, validtime: obs.validtime, offsetMin: 0},
   ];
-  const baseMs = nowcastTimeMs(obs.basetime);
+  // 🌦️ 実況（N1）と予報（N2）は更新タイミングがずれ、基準時刻が
+  // 一致しないことがある。予報は自身の最新基準時刻で拾い、
+  // 実況より未来の有効時刻だけを使う（一致を要求すると予報が
+  // 丸ごと落ちて観測1枚だけになる）。
+  const fcAll = entries(forecast);
+  const fcBase = fcAll
+    .map(item => item.basetime)
+    .sort((a, b) => nowcastTimeMs(b) - nowcastTimeMs(a))[0];
+  if (!fcBase) return frames;
+  const baseMs = nowcastTimeMs(fcBase);
+  const obsMs = nowcastTimeMs(obs.validtime);
   const wanted = [10, 20, 30, 40, 50, 60];
-  const fc = entries(forecast)
-    .filter(item => item.basetime === obs.basetime)
+  const fc = fcAll
+    .filter(
+      item => item.basetime === fcBase && nowcastTimeMs(item.validtime) > obsMs,
+    )
     .sort((a, b) => nowcastTimeMs(a.validtime) - nowcastTimeMs(b.validtime));
   for (const offset of wanted) {
     const hit = fc.find(
@@ -1810,7 +1871,7 @@ export const LAYER_LEGEND: Record<MapLayer, {color: string; label: string}[]> =
     ],
     typhoon: [
       {color: '#ffd60a', label: '台風中心'},
-      {color: '#ff9500', label: '暴風域の目安'},
+      {color: '#ffd60a', label: '中心位置の目安円'},
     ],
     tsunami: [
       {color: '#2070e0', label: '津波警報・注意報の対象'},
@@ -1862,6 +1923,26 @@ export const LAYER_COLOR: Record<MapLayer, string> = {
   heat: '#e00000',
   world: '#ffd60a',
 };
+
+/**
+ * 🗺️ 焦点イベントの対象都道府県（対象区域・地域・タイトルに
+ * 都道府県名を含むもの）。警報等の対象県強調に使う。
+ */
+export function targetPrefectures(e: EventDto | null): Set<string> {
+  const out = new Set<string>();
+  // 🌀 台風は中心位置の県を塗ると暴風域に見えるため対象外。
+  if (!e || e.kind === 'typhoon') return out;
+  const text = [
+    ...(e.detailAreas ?? []),
+    ...(e.tsunamiAreas ?? []).map(a => a.name),
+    e.region ?? '',
+    e.title,
+  ].join(' ');
+  for (const pref of PREFECTURE_NAMES) {
+    if (text.includes(pref)) out.add(pref);
+  }
+  return out;
+}
 
 /**
  * 🌊 避難・津波など、地域名から都道府県を塗る層の集計。

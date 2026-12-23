@@ -16,6 +16,8 @@ import {
   MAP_LAYERS,
   kindColor,
   kindGroup,
+  kindShortLabel,
+  targetPrefectures,
   refBanner,
   refPanelRows,
   refTitle,
@@ -435,6 +437,55 @@ describe('reference design palette and helpers', () => {
     expect(nowcastTimeLabel('20261223050000')).toBe('14:00');
     expect(nowcastFrames(observed, null)).toHaveLength(1);
     expect(nowcastFrames(null, forecast)).toEqual([]);
+    // 🌦️ 実況と予報の基準時刻がずれても予報を落とさない。
+    const shifted = nowcastFrames(
+      [{basetime: '20261223050500', validtime: '20261223050500'}],
+      forecast,
+    );
+    expect(shifted.map(f => f.offsetMin)).toEqual([0, 10, 20, 30, 40, 50, 60]);
+  });
+  test('panel rows dedupe same values and hide severity when rich', () => {
+    const warning = refPanelRows(
+      ev({
+        kind: 'warning',
+        title: '大雨警報',
+        phenomena: ['大雨警報', '洪水警報'],
+        detailAreas: ['熊本県熊本地方'],
+        region: '熊本県熊本地方',
+        severity: 'high',
+        status: 'active',
+        occurredAt: '2026-12-23T14:05:00+09:00',
+      }),
+    );
+    expect(warning.filter(r => r.value === '熊本県熊本地方')).toHaveLength(1);
+    expect(warning.map(r => r.label)).not.toContain('重要度');
+    expect(warning.map(r => r.label)).not.toContain('状態');
+    // 🖥️ 主指標が少ない種別では重要度・状態を補完として出す。
+    const sparse = refPanelRows(
+      ev({
+        kind: 'outlook',
+        title: '天候見通し',
+        region: '九州北部地方',
+        severity: 'info',
+        status: 'active',
+        occurredAt: '2026-12-23T14:05:00+09:00',
+      }),
+    );
+    expect(sparse.map(r => r.label)).toContain('重要度');
+    expect(kindShortLabel('warning')).toBe('気象警報');
+    expect(
+      targetPrefectures(
+        ev({kind: 'warning', title: '警報', region: '熊本県熊本地方'}),
+      ).has('熊本県'),
+    ).toBe(true);
+  });
+  test('typhoon range includes the mainland context', () => {
+    const range = fitRange(
+      ev({kind: 'typhoon', latitude: 28.5, longitude: 129.5}),
+      new Map(),
+    );
+    expect(range.maxLat).toBeGreaterThan(33);
+    expect(range.maxLon - range.minLon).toBeGreaterThan(11);
   });
   test('outage households field wins over body text', () => {
     const map = outageByPref([

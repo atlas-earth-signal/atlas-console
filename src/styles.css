@@ -1183,3 +1183,8 @@ body {
    パネル・バナー・凡例は不透明の黒地にしている）。 */
 .display-live-logo small { white-space: nowrap; }
 .display-live-credit { font-size: 11px; }
+
+/* 🖥️ 右パネルの長い文字列値（フォントを落として切れ目で折る） */
+.display-ref-row > strong.display-ref-long { font-size: 22px; line-height: 1.35; }
+.display-ref-row > strong.display-ref-xlong { font-size: 19px; line-height: 1.4; }
+.display-ref-row > strong { overflow-wrap: anywhere; }
