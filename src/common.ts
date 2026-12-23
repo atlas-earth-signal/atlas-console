@@ -284,6 +284,21 @@ export interface EventDto {
   roadName?: string | null;
   roadSection?: string | null;
   roadCause?: string | null;
+  /**
+   * 🚧 道路規制の構造化諸元（road-closure／traffic-anomaly）。
+   * 無い項目はnull。roadSectionLengthKmは規制区間の延長で
+   * 渋滞長ではない。日時はJSTのISO文字列。
+   * 都道府県だけDTO名はroadPrefecture（metadataはprefecture）。
+   */
+  roadPrefecture?: string | null;
+  roadSectionStart?: string | null;
+  roadSectionEnd?: string | null;
+  roadDirection?: string | null;
+  roadRestrictionType?: string | null;
+  roadCategory?: string | null;
+  roadSectionLengthKm?: number | null;
+  restrictionStartedAt?: string | null;
+  restrictionScheduledEndAt?: string | null;
   reportNumber?: number | null;
   damageTotals?: {
     deaths: number | null;

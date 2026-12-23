@@ -44,7 +44,9 @@ import {
   pickLiveDisplay,
   parseVoiceRate,
   DISPLAY_LAYOUTS,
+  mergeBroadcastSettings,
   parseBroadcastSettings,
+  resolveDemoScreen,
   type BroadcastSettings,
   pointInRings,
   railMagnitudeText,
@@ -464,9 +466,20 @@ function demoEvent(kind: string): EventDto | null {
       longitude: 130.9,
     },
     'road-closure': {
+      // 🚧 道路規制の構造化諸元（代表値）。右パネルで全項目の
+      // 表示を確認できるよう、nullになる項目も含めて揃える。
+      roadPrefecture: '熊本県',
       roadName: '国道57号',
       roadSection: '熊本市〜大津町',
+      roadSectionStart: '熊本市',
+      roadSectionEnd: '大津町',
       roadCause: '土砂崩れ',
+      roadDirection: '上下線',
+      roadRestrictionType: '全面通行止め',
+      roadCategory: '国道',
+      roadSectionLengthKm: 12.3,
+      restrictionStartedAt: '2026-12-23T09:00:00+09:00',
+      restrictionScheduledEndAt: '2026-12-24T17:00:00+09:00',
       title: '【テスト】国道57号 通行止め',
       body: '国道57号は土砂崩れのため通行止めとなっています。迂回路を確認してください。（配信テスト表示）',
       region: '熊本県国道57号',
@@ -504,8 +517,22 @@ function demoEvent(kind: string): EventDto | null {
       longitude: 130.7,
     },
     'traffic-anomaly': {
+      // 🚧 traffic-anomalyにも道路規制の構造化諸元が来た場合の
+      // 代表値（速度・渋滞長は元データに無いため出さない）。
+      roadPrefecture: '熊本県',
+      roadName: '九州自動車道',
+      roadSection: '熊本IC〜植木IC',
+      roadSectionStart: '熊本IC',
+      roadSectionEnd: '植木IC',
+      roadCause: '事故',
+      roadDirection: '上り',
+      roadRestrictionType: '車線規制',
+      roadCategory: '高速道路',
+      roadSectionLengthKm: 3.5,
+      restrictionStartedAt: '2026-12-23T14:00:00+09:00',
+      restrictionScheduledEndAt: '2026-12-23T18:00:00+09:00',
       title: '【テスト】交通異常 九州自動車道',
-      body: '九州自動車道で渋滞と速度低下が続いています。運転に注意してください。（配信テスト表示）',
+      body: '九州自動車道で車線規制が行われています。運転に注意してください。（配信テスト表示）',
       region: '九州自動車道',
       severity: 'low',
       latitude: 32.9,
@@ -761,7 +788,8 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
   settingsRef.current = settings;
   const [settingsOpen, setSettingsOpen] = useState(false);
   const updateSettings = useCallback((patch: BroadcastSettings) => {
-    const next = {...settingsRef.current, ...patch};
+    // ⚙️ demoの解除（空文字）は保存値自体を消す（merge側で処理）。
+    const next = mergeBroadcastSettings(settingsRef.current, patch);
     settingsRef.current = next;
     setSettings(next);
     try {
@@ -770,7 +798,8 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
       /* ⚙️ 保存できない環境ではこのタブ内だけに留める。 */
     }
   }, []);
-  const screen = params.get('demo') ?? settings.demo ?? '';
+  // 🧪 URLのdemoが保存設定より優先。URLを外すと保存設定へ戻る。
+  const screen = resolveDemoScreen(params.get('demo'), settings);
   const demo = useMemo(() => demoEvent(screen), [screen]);
   const rotate = params.has('rotate')
     ? params.get('rotate') !== '0'

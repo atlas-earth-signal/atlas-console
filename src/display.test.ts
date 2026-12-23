@@ -27,7 +27,9 @@ import {
   showWeatherChart,
   pickLiveDisplay,
   parseVoiceRate,
+  mergeBroadcastSettings,
   parseBroadcastSettings,
+  resolveDemoScreen,
   pointInRings,
   railMagnitudeText,
   waveRadiiKm,
@@ -676,6 +678,79 @@ describe('all-kind reference design', () => {
     expect(empty.map(r => r.label)).not.toContain('貯水率');
     expect(empty.map(r => r.label)).not.toContain('流入量');
   });
+  test('road restriction rows show structured specs, nulls omitted', () => {
+    // 🚧 全項目そろった道路規制は諸元8項目を全部出す（対象地域・
+    // 発表時刻は行数上限で落ちる）。延長は渋滞長と表示しない。
+    const full = refPanelRows(
+      ev({
+        kind: 'road-closure',
+        title: '国道57号 通行止め',
+        region: '熊本県国道57号',
+        occurredAt: '2026-12-23T14:05:00+09:00',
+        roadPrefecture: '熊本県',
+        roadName: '国道57号',
+        roadSection: '熊本市〜大津町',
+        roadSectionStart: '熊本市',
+        roadSectionEnd: '大津町',
+        roadCause: '土砂崩れ',
+        roadDirection: '上下線',
+        roadRestrictionType: '全面通行止め',
+        roadCategory: '国道',
+        roadSectionLengthKm: 12.3,
+        restrictionStartedAt: '2026-12-23T09:00:00+09:00',
+        restrictionScheduledEndAt: '2026-12-24T17:00:00+09:00',
+      }),
+    );
+    expect(full.map(r => r.label)).toEqual([
+      '規制種別',
+      '路線',
+      '区間',
+      '方向',
+      '原因',
+      '規制延長',
+      '開始',
+      '解除予定',
+    ]);
+    expect(full.map(r => r.value)).toEqual([
+      '全面通行止め',
+      '国道57号',
+      '熊本市〜大津町',
+      '上下線',
+      '土砂崩れ',
+      '12.3',
+      '12/23 09:00',
+      '12/24 17:00',
+    ]);
+    expect(full.find(r => r.label === '規制延長')?.unit).toBe('km');
+    expect(full.map(r => r.label)).not.toContain('渋滞長');
+    // 🚧 null項目は行を作らず、区間は始点〜終点で補う。
+    // 不正な日時・0以下の延長も出さない。
+    const sparse = refPanelRows(
+      ev({
+        kind: 'traffic-anomaly',
+        title: '交通異常 九州自動車道',
+        region: '九州自動車道',
+        roadName: '九州自動車道',
+        roadSection: null,
+        roadSectionStart: '熊本IC',
+        roadSectionEnd: '植木IC',
+        roadCause: '事故',
+        roadDirection: null,
+        roadRestrictionType: null,
+        roadSectionLengthKm: 0,
+        restrictionStartedAt: 'not-a-date',
+        restrictionScheduledEndAt: null,
+      }),
+    );
+    expect(sparse.map(r => r.label)).toEqual(
+      expect.arrayContaining(['路線', '区間', '原因']),
+    );
+    expect(sparse.find(r => r.label === '区間')?.value).toBe('熊本IC〜植木IC');
+    expect(sparse.find(r => r.label === '原因')?.value).toBe('事故');
+    for (const label of ['規制種別', '方向', '規制延長', '開始', '解除予定']) {
+      expect(sparse.map(r => r.label)).not.toContain(label);
+    }
+  });
   test('title, banner and layer legends cover every kind and layer', () => {
     expect(
       refTitle(ev({kind: 'tsunami', tsunamiStatus: 'watch', title: 'x'})),
@@ -857,5 +932,78 @@ describe('all-kind reference design', () => {
     expect(railMagnitudeText({magnitude: 4.9})).toBe('M4.9');
     expect(railMagnitudeText({magnitude: 5})).toBe('M5.0');
     expect(railMagnitudeText({magnitude: null})).toBe('');
+  });
+});
+
+// 🧪 demo永続化の仕様固定。localStorage自体はDOM依存のため、
+// 保存（マージ→JSON化）と再読み込み（検証付き読み取り→解決）の
+// 往復で、設定UI・解除ボタン・URL優先の挙動を固定する。
+describe('broadcast demo settings persistence', () => {
+  test('demo chosen in settings is saved and restored after reload', () => {
+    // ⚙️ 設定UIの選択はdemoと種別に合う地図層をまとめて保存する。
+    const saved = mergeBroadcastSettings(
+      {voice: false},
+      {demo: 'tsunami', layer: 'tsunami'},
+    );
+    const reloaded = parseBroadcastSettings(JSON.stringify(saved));
+    expect(reloaded).toEqual({
+      voice: false,
+      demo: 'tsunami',
+      layer: 'tsunami',
+    });
+    expect(resolveDemoScreen(null, reloaded)).toBe('tsunami');
+    // 🧪 全34種別と待機・休憩・終了画面が保存・復元できる。
+    for (const demo of [...KINDS, 'standby', 'break', 'ending']) {
+      const roundTrip = parseBroadcastSettings(
+        JSON.stringify(mergeBroadcastSettings({}, {demo})),
+      );
+      expect(resolveDemoScreen(null, roundTrip)).toBe(demo);
+    }
+  });
+
+  test('clearing demo removes the saved value itself', () => {
+    // 🧪 解除ボタンはdemoを空文字にし、地図層も震度分布へ戻す。
+    const cleared = mergeBroadcastSettings(
+      {voice: false, demo: 'tsunami', layer: 'tsunami'},
+      {demo: '', layer: 'quake'},
+    );
+    expect(cleared).toEqual({voice: false, layer: 'quake'});
+    expect(JSON.stringify(cleared)).not.toContain('"demo"');
+    // ⚙️ 再読み込み後も実データのままで、解除前へ戻らない。
+    const reloaded = parseBroadcastSettings(JSON.stringify(cleared));
+    expect(resolveDemoScreen(null, reloaded)).toBe('');
+    // 🧪 「なし（実データ）」選択だけでも保存値は消える。
+    expect(mergeBroadcastSettings({demo: 'eew'}, {demo: ''})).toEqual({});
+    // ⚙️ 旧形式で保存された空文字も「なし」として復元される。
+    expect(resolveDemoScreen(null, parseBroadcastSettings('{"demo":""}'))).toBe(
+      '',
+    );
+  });
+
+  test('URL demo overrides the saved demo without rewriting it', () => {
+    const settings = {demo: 'eew'};
+    expect(resolveDemoScreen('quake', settings)).toBe('quake');
+    // 🧪 ?demo=（空文字）は保存設定を残したまま実データを出す。
+    expect(resolveDemoScreen('', settings)).toBe('');
+    // 🧪 不正な種別名もURL指定として優先される（画面側では
+    // テスト表示にならず実データが出る）。
+    expect(resolveDemoScreen('nope', settings)).toBe('nope');
+    expect(settings).toEqual({demo: 'eew'});
+  });
+
+  test('removing URL demo falls back to the saved demo', () => {
+    const settings = parseBroadcastSettings('{"demo":"standby"}');
+    expect(resolveDemoScreen('eew', settings)).toBe('eew');
+    // 🧪 URLから外すと解除にはならず、保存されていた表示へ戻る。
+    expect(resolveDemoScreen(null, settings)).toBe('standby');
+    expect(resolveDemoScreen(null, {})).toBe('');
+  });
+
+  test('invalid saved demo is dropped on reload, other settings stay', () => {
+    const reloaded = parseBroadcastSettings(
+      JSON.stringify({demo: 'nope', voice: false}),
+    );
+    expect(reloaded).toEqual({voice: false});
+    expect(resolveDemoScreen(null, reloaded)).toBe('');
   });
 });

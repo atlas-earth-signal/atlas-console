@@ -496,6 +496,34 @@ export function parseBroadcastSettings(raw: string | null): BroadcastSettings {
 }
 
 /**
+ * ⚙️ 設定変更の反映（保存前のマージ）。demoの空文字は「なし
+ * （実データ）」への解除として扱い、空文字を保存せず保存値自体を
+ * 消す。再読み込み後に解除前のテスト表示が戻らないようにするため。
+ * 旧形式で保存されたdemoの空文字は読み取り側で「なし」として扱う。
+ */
+export function mergeBroadcastSettings(
+  current: BroadcastSettings,
+  patch: BroadcastSettings,
+): BroadcastSettings {
+  const next = {...current, ...patch};
+  if (patch.demo === '') delete next.demo;
+  return next;
+}
+
+/**
+ * 🧪 テスト表示の解決。優先順位はURLパラメータ＞保存設定＞なし。
+ * URL指定は保存設定を書き換えないため、URLからdemoを外すと
+ * 保存されていたテスト表示へ戻る。?demo=（空文字）もURL指定として
+ * 保存設定より優先し、その間だけ実データを出す。
+ */
+export function resolveDemoScreen(
+  urlDemo: string | null,
+  settings: BroadcastSettings,
+): string {
+  return urlDemo ?? settings.demo ?? '';
+}
+
+/**
  * 🗺️ 点が都道府県ポリゴン（経緯度リング群）の内側にあるか。
  * 震度バッジを海上へ置かないための判定に使う。
  */
@@ -1087,10 +1115,66 @@ export function refPanelRows(e: EventDto): RefPanelRow[] {
       regionRow();
       break;
     }
-    case 'road-closure': {
-      push('路線', 'Road', e.roadName, undefined, 'medium');
-      push('区間', 'Section', e.roadSection, undefined, 'medium');
-      push('原因', 'Cause', e.roadCause, undefined, 'medium');
+    case 'road-closure':
+    case 'traffic-anomaly': {
+      // 🚧 道路規制の構造化諸元。値がある項目だけを出し、null・
+      // 空文字の項目は行を作らない。区間はroadSection
+      // を優先し、無ければ始点〜終点で組み立てる。延長は規制
+      // 区間の長さで渋滞長ではないため「規制延長」と表示する。
+      const text = (v: string | null | undefined): string | null =>
+        v && v.trim() !== '' ? v.trim() : null;
+      const start = text(e.roadSectionStart);
+      const end = text(e.roadSectionEnd);
+      const section =
+        text(e.roadSection) ??
+        (start && end ? `${start}〜${end}` : (start ?? end));
+      // 🕐 規制の開始・解除予定はJSTで「MM/DD HH:mm」と出す
+      // （閲覧端末のタイムゾーンに引きずられない）。
+      const jstLabel = (iso: string | null | undefined): string | null => {
+        if (!iso || Number.isNaN(Date.parse(iso))) return null;
+        const d = new Date(Date.parse(iso) + 9 * 60 * 60 * 1000);
+        const pad = (n: number) => String(n).padStart(2, '0');
+        return (
+          `${pad(d.getUTCMonth() + 1)}/${pad(d.getUTCDate())} ` +
+          `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`
+        );
+      };
+      const lengthKm =
+        typeof e.roadSectionLengthKm === 'number' &&
+        Number.isFinite(e.roadSectionLengthKm) &&
+        e.roadSectionLengthKm > 0
+          ? e.roadSectionLengthKm.toLocaleString('ja-JP', {
+              maximumFractionDigits: 2,
+            })
+          : null;
+      push(
+        '規制種別',
+        'Restriction',
+        text(e.roadRestrictionType),
+        undefined,
+        'medium',
+      );
+      push('路線', 'Road', text(e.roadName), undefined, 'medium');
+      push('区間', 'Section', section, undefined, 'medium');
+      push('方向', 'Direction', text(e.roadDirection), undefined, 'medium');
+      push('原因', 'Cause', text(e.roadCause), undefined, 'medium');
+      push('規制延長', 'Length', lengthKm, 'km', 'medium');
+      push(
+        '開始',
+        'Started',
+        jstLabel(e.restrictionStartedAt),
+        undefined,
+        'time',
+      );
+      push(
+        '解除予定',
+        'Ends',
+        jstLabel(e.restrictionScheduledEndAt),
+        undefined,
+        'time',
+      );
+      // 🚧 諸元が揃う場合は対象地域より諸元を優先する（下の
+      // 行数上限で対象地域・発表時刻から落ちる）。
       regionRow();
       break;
     }
@@ -1193,7 +1277,10 @@ export function refPanelRows(e: EventDto): RefPanelRow[] {
       'medium',
     );
   }
-  return rows.slice(0, 7);
+  // 🚧 道路規制は諸元8項目（規制種別〜解除予定）を全部出すため
+  // 上限を1行だけ広げる。他種別は従来どおり7行。
+  const roadKind = e.kind === 'road-closure' || e.kind === 'traffic-anomaly';
+  return rows.slice(0, roadKind ? 8 : 7);
 }
 
 /**
