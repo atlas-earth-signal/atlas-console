@@ -151,6 +151,19 @@ export const KINDS = [
 ] as const;
 
 /**
+ * 🌋 EEWの細分区域ごとの予想震度1件分。scaleはP2P震度コード
+ * （10〜70）、lgFrom/lgToは長周期地震動階級（1〜4）。
+ */
+export interface AreaScaleDto {
+  pref: string;
+  name: string;
+  scale: number;
+  scaleTo: number | null;
+  lgFrom: number | null;
+  lgTo: number | null;
+}
+
+/**
  * 🕐 コンソールが受け取るイベント1件分。出典・発生時刻・地域・マグニチュードを含む。
  */
 export interface EventDto {
@@ -174,6 +187,119 @@ export interface EventDto {
    */
   tsunamiStatus?: string | null;
   eewState?: string | null;
+  /**
+   * 🌋 EEWの報数（第○報）。無い場合はnull。
+   */
+  eewSerial?: number | null;
+  /**
+   * 🌋 EEW警報対象の都道府県名一覧。
+   */
+  warnAreas?: string[];
+  /**
+   * 🌋 EEWの細分区域ごとの予想震度。地図塗り分けに使う。
+   */
+  areaScales?: AreaScaleDto[];
+  /**
+   * 💡 停電戸数（現在値）。停電イベント以外や不明時はnull。
+   */
+  households?: number | null;
+  /**
+   * 💡 停電戸数の前回値。新たに／減少／復旧の判定材料。
+   */
+  previousHouseholds?: number | null;
+  /**
+   * 💡 停電の送配電事業者名。
+   */
+  companyName?: string | null;
+  /**
+   * 💡 停電の対象市区町村名。
+   */
+  municipality?: string | null;
+  /**
+   * 🖥️ 他報種の主指標（server公開DTOの構造化フィールド）。
+   * 種別に合わないもの・取得できていないものはnull／空配列。
+   * 右パネルはこれを優先し、本文抽出はフォールバックにする。
+   */
+  alertLevel?: number | null;
+  alertLevelName?: string | null;
+  hazardElements?: {
+    land: number | null;
+    inund: number | null;
+    floodMesh: number | null;
+  } | null;
+  phenomena?: string[];
+  detailAreas?: string[];
+  weather?: string[];
+  tempMin?: number | null;
+  tempMax?: number | null;
+  tsunamiGrade?: string | null;
+  tsunamiHeightM?: number | null;
+  tsunamiHeightLabel?: string | null;
+  tsunamiArrivalAt?: string | null;
+  tsunamiArrivalLabel?: string | null;
+  tsunamiAreas?: {
+    name: string;
+    grade: string | null;
+    maxHeightLabel: string | null;
+    maxHeightValue: number | null;
+    arrivalTime: string | null;
+    arrivalLabel: string | null;
+  }[];
+  typhoonName?: string | null;
+  typhoonNumber?: number | null;
+  centralPressureHpa?: number | null;
+  maxWindSpeedMs?: number | null;
+  maxGustSpeedMs?: number | null;
+  riverLevelM?: number | null;
+  riverState?: string | null;
+  riverRain10mMm?: number | null;
+  floodDangerLevelM?: number | null;
+  stationName?: string | null;
+  riverName?: string | null;
+  damStorageRatePercent?: number | null;
+  damStorageLevelM?: number | null;
+  damInflowM3s?: number | null;
+  damOutflowM3s?: number | null;
+  damDischarging?: boolean | null;
+  wbgtMax?: number | null;
+  evacuationLevel?: number | null;
+  targetHouseholds?: number | null;
+  targetPeople?: number | null;
+  evacCity?: string | null;
+  evacDistricts?: {
+    name: string;
+    category: string | null;
+    level: number | null;
+  }[];
+  tideLevelCm?: number | null;
+  tideDepartureCm?: number | null;
+  tideMaxLevelCm?: number | null;
+  waveHeightM?: number | null;
+  wavePeriodS?: number | null;
+  waveDirectionJa?: string | null;
+  pm25?: number | null;
+  carrierName?: string | null;
+  telecomStatus?: string | null;
+  telecomStatusLabel?: string | null;
+  roadName?: string | null;
+  roadSection?: string | null;
+  roadCause?: string | null;
+  reportNumber?: number | null;
+  damageTotals?: {
+    deaths: number | null;
+    missing: number | null;
+    injuredTotal: number | null;
+    housesTotal: number | null;
+  } | null;
+  globalAlertLevel?: string | null;
+  globalEventType?: string | null;
+  volcanoLevel?: number | null;
+  volcanoLevelLabel?: string | null;
+  longPeriodClass?: number | null;
+  outageLessThan?: boolean;
+  restorationEstimate?: string | null;
+  mmi?: number | null;
+  tsunamiComment?: string | null;
   updatedAt?: string | null;
   /**
    * 🌋 観測点・細分区域ごとの震度。常時表示の震度分布図に使う。

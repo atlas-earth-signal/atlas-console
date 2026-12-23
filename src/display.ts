@@ -3,6 +3,7 @@
    注目すべき事象へ自動で焦点を合わせ、状況を文章で要約する
    「自律監視」画面の判断材料をここで作る。Reactには依存しない。
  */
+import {SEVERITY_LABEL, STATUS_LABEL, labelOf} from './common.ts';
 import type {EventDto} from './common.ts';
 
 /**
@@ -21,18 +22,85 @@ export const INTENSITY_ORDER = [
 ] as const;
 
 /**
- * 🌋 震度分布図の塗り色（delivery の DISTRIBUTION_COLORS と同値）。
+ * 🌋 震度の塗り色（参照デザインの実測パレット）。地図塗り・凡例・
+ * バッジ・左レールで共通に使う。
  */
 export const INTENSITY_COLORS: Record<string, string> = {
-  '1': '#9aa5b1',
-  '2': '#5b9bd5',
-  '3': '#70ad47',
-  '4': '#ffd966',
-  '5-': '#ed7d31',
-  '5+': '#e5484d',
-  '6-': '#c00000',
-  '6+': '#7030a0',
-  '7': '#b40068',
+  '1': '#406070',
+  '2': '#2070E0',
+  '3': '#00B8B8',
+  '4': '#FFFF60',
+  '5-': '#FFB000',
+  '5+': '#FF8000',
+  '6-': '#E00000',
+  '6+': '#A00000',
+  '7': '#900090',
+};
+
+/**
+ * 🌋 震度バッジ（四角）の文字色。淡い震度4・5弱は黒文字にする。
+ */
+export const INTENSITY_TEXT_COLORS: Record<string, string> = {
+  '1': '#ffffff',
+  '2': '#ffffff',
+  '3': '#ffffff',
+  '4': '#111111',
+  '5-': '#111111',
+  '5+': '#ffffff',
+  '6-': '#ffffff',
+  '6+': '#ffffff',
+  '7': '#ffffff',
+};
+
+/**
+ * 🌋 震度mini（丸型アイコン）の色。7は黒地・黄文字・赤縁。
+ */
+export const INTENSITY_MINI_COLORS: Record<string, string> = {
+  '1': '#3080C0',
+  '2': '#10A060',
+  '3': '#FFF040',
+  '4': '#D06000',
+  '5-': '#A00000',
+  '5+': '#A00000',
+  '6-': '#C01080',
+  '6+': '#C01080',
+  '7': '#111111',
+};
+
+/**
+ * 🌋 震度miniの文字色。震度3は黒、7は黄、それ以外は白。
+ */
+export const INTENSITY_MINI_TEXT_COLORS: Record<string, string> = {
+  '1': '#ffffff',
+  '2': '#ffffff',
+  '3': '#111111',
+  '4': '#ffffff',
+  '5-': '#ffffff',
+  '5+': '#ffffff',
+  '6-': '#ffffff',
+  '6+': '#ffffff',
+  '7': '#FFE600',
+};
+
+/**
+ * 🌋 長周期地震動階級1〜4の色（参照アイコン実測）。
+ */
+export const LONG_PERIOD_COLORS: Record<number, string> = {
+  1: '#2080E0',
+  2: '#FFD000',
+  3: '#F03000',
+  4: '#900020',
+};
+
+/**
+ * 🌋 噴火警戒レベル1〜5の背景色（参照アイコン実測）。
+ */
+export const VOLCANO_LEVEL_BG_COLORS: Record<number, string> = {
+  1: '#E0E0E0',
+  2: '#F0D020',
+  3: '#D09050',
+  4: '#E03020',
+  5: '#6010A0',
 };
 
 /**
@@ -74,6 +142,199 @@ export function intensityKey(value: string | null | undefined): string | null {
 export function intensityRank(value: string | null | undefined): number {
   const key = intensityKey(value);
   return key ? (INTENSITY_ORDER as readonly string[]).indexOf(key) : -1;
+}
+
+const P2P_SCALE_TO_KEY: Record<number, string> = {
+  10: '1',
+  20: '2',
+  30: '3',
+  40: '4',
+  45: '5-',
+  50: '5+',
+  55: '6-',
+  60: '6+',
+  70: '7',
+};
+
+/**
+ * 🌋 P2P震度コード（10〜70）をクラスキーへ直す。不明はnull。
+ */
+export function intensityKeyFromP2pCode(
+  code: number | null | undefined,
+): string | null {
+  if (typeof code !== 'number' || !Object.hasOwn(P2P_SCALE_TO_KEY, code)) {
+    return null;
+  }
+  return P2P_SCALE_TO_KEY[code]!;
+}
+
+/**
+ * 🌋 EEWのareaScalesから都道府県ごとの最大予想震度を作る。
+ * 細分区域形状を持たないため、配信地図では県単位へ集約する。
+ */
+export function eewPrefIntensity(e: EventDto | null): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const area of e?.areaScales ?? []) {
+    const key = intensityKeyFromP2pCode(area.scale);
+    if (!key || !area.pref) continue;
+    const current = out.get(area.pref);
+    if (!current || intensityRank(key) > intensityRank(current)) {
+      out.set(area.pref, key);
+    }
+  }
+  return out;
+}
+
+/**
+ * 🌋 EEW地図の予想震度塗り色（参照画面）。震度5弱以上は一律
+ * 警報の赤、4は淡黄、3はミント、2は青、1はスレート。県バッジの
+ * 震度色とは別に、警報範囲が一目で分かる塗りにする。
+ */
+export const EEW_FILL_COLORS: Record<string, string> = {
+  '1': '#406070',
+  '2': '#2070E0',
+  '3': '#7FE3C0',
+  '4': '#FFF3B0',
+  '5-': '#E00000',
+  '5+': '#E00000',
+  '6-': '#E00000',
+  '6+': '#E00000',
+  '7': '#E00000',
+};
+
+/**
+ * 🌋 予想震度クラスキーからEEW塗り色を引く。不明はnull。
+ */
+export function eewFillColor(scale: string | null | undefined): string | null {
+  return scale && Object.hasOwn(EEW_FILL_COLORS, scale)
+    ? EEW_FILL_COLORS[scale]!
+    : null;
+}
+
+/**
+ * 🌋 P波・S波の地表到達半径（km）。地殻内の代表速度として
+ * P波6.0km/s・S波3.5km/sを置き、震源深さを引いた水平距離を
+ * 三平方で求める概算表示であり、実測の到達範囲ではない。
+ */
+export function waveRadiiKm(
+  elapsedSec: number,
+  depthKm: number | null | undefined,
+): {pKm: number; sKm: number} {
+  const t = Math.max(0, elapsedSec);
+  const depth =
+    typeof depthKm === 'number' && Number.isFinite(depthKm) && depthKm > 0
+      ? depthKm
+      : 0;
+  const surface = (speedKmSec: number) => {
+    const travelled = speedKmSec * t;
+    return travelled <= depth
+      ? 0
+      : Math.sqrt(travelled * travelled - depth * depth);
+  };
+  return {pKm: surface(6.0), sKm: surface(3.5)};
+}
+
+/**
+ * 🖥️ 種別の分類（全34種別）。左レール・右パネル縦バー・
+ * 地図マーカーの色を種別群で統一する。地震系は白（EEWは赤）、
+ * 気象系は黄、火山は紫、津波・河川・洪水・海系は青、
+ * 避難は橙、インフラ・交通は灰を基調にする。
+ */
+export interface KindGroup {
+  /** 💡 分類名（地震系・気象系など）。 */
+  group: string;
+  /** 🎨 左レール文字色・マーカー色。 */
+  color: string;
+  /** 🎨 右パネル・下部バナーの縦バー色。 */
+  accent: string;
+}
+
+/**
+ * 🖥️ 全34種別の分類表。新しい種別が増えたらここへ追加する。
+ */
+export const KIND_GROUPS: Record<string, KindGroup> = {
+  quake: {group: '地震系', color: '#ffffff', accent: '#ff8000'},
+  eew: {group: '地震系', color: '#ff8a80', accent: '#e00000'},
+  'quake-advisory': {group: '地震系', color: '#ffb74d', accent: '#ff8000'},
+  userquake: {group: '地震系', color: '#ffffff', accent: '#ff8000'},
+  tsunami: {group: '津波・海系', color: '#7fd4ff', accent: '#2070e0'},
+  tide: {group: '津波・海系', color: '#7fd4ff', accent: '#2070e0'},
+  'tide-info': {group: '津波・海系', color: '#7fd4ff', accent: '#2070e0'},
+  wave: {group: '津波・海系', color: '#7fd4ff', accent: '#2070e0'},
+  'marine-warning': {group: '津波・海系', color: '#ffd60a', accent: '#2070e0'},
+  'marine-forecast': {group: '津波・海系', color: '#7fd4ff', accent: '#2070e0'},
+  river: {group: '河川・洪水系', color: '#7fd4ff', accent: '#2070e0'},
+  flood: {group: '河川・洪水系', color: '#4da3ff', accent: '#2070e0'},
+  dam: {group: '河川・洪水系', color: '#7fd4ff', accent: '#00b8b8'},
+  warning: {group: '気象系', color: '#ffd60a', accent: '#ffd60a'},
+  'weather-info': {group: '気象系', color: '#ffd60a', accent: '#ffd60a'},
+  forecast: {group: '気象系', color: '#fff3b0', accent: '#ffd60a'},
+  outlook: {group: '気象系', color: '#fff3b0', accent: '#ffd60a'},
+  typhoon: {group: '気象系', color: '#ffd60a', accent: '#ff9500'},
+  tornado: {group: '気象系', color: '#ff9500', accent: '#ff9500'},
+  'record-rain': {group: '気象系', color: '#ff9500', accent: '#e00000'},
+  'linear-rain': {group: '気象系', color: '#ff9500', accent: '#e00000'},
+  lightning: {group: '気象系', color: '#ffee58', accent: '#ffd60a'},
+  heat: {group: '気象系', color: '#ff7043', accent: '#ff7043'},
+  sediment: {group: '土砂系', color: '#d7a86e', accent: '#b07a45'},
+  volcano: {group: '火山系', color: '#c792ff', accent: '#9b59d0'},
+  evacuation: {group: '避難系', color: '#ffb74d', accent: '#ff8000'},
+  'fdma-report': {group: '避難系', color: '#ffb74d', accent: '#ff8000'},
+  'hazard-risk': {group: '危険度系', color: '#ff8a80', accent: '#e00000'},
+  'power-outage': {group: 'インフラ系', color: '#ffb74d', accent: '#ff8000'},
+  'telecom-outage': {group: 'インフラ系', color: '#b0bec5', accent: '#90a4ae'},
+  'road-closure': {group: '交通系', color: '#b0bec5', accent: '#ff9500'},
+  'traffic-anomaly': {group: '交通系', color: '#b0bec5', accent: '#90a4ae'},
+  'air-quality': {group: '環境系', color: '#a5d6a7', accent: '#66bb6a'},
+  'global-alert': {group: '海外系', color: '#cfd8dc', accent: '#90a4ae'},
+};
+
+/**
+ * 🖥️ 種別の分類を引く。未知種別は白・灰へ倒す。
+ */
+export function kindGroup(kind: string): KindGroup {
+  return Object.hasOwn(KIND_GROUPS, kind)
+    ? KIND_GROUPS[kind]!
+    : {group: 'その他', color: '#ffffff', accent: '#90a4ae'};
+}
+
+/**
+ * 🖥️ 左レールの種別色（分類表の色）。
+ */
+export function kindColor(kind: string): string {
+  return kindGroup(kind).color;
+}
+
+/**
+ * 🌋 震源・震度情報の下部バナー文。値が無い項目は文から省く。
+ */
+export function quakeBannerText(e: EventDto | null): string {
+  if (!e) return '';
+  const parts: string[] = [];
+  const region = e.region ?? e.title;
+  let head = '';
+  if (e.occurredAt) {
+    const d = new Date(e.occurredAt);
+    if (!Number.isNaN(d.getTime())) {
+      const pad = (n: number) => String(n).padStart(2, '0');
+      head = `${pad(d.getHours())}時${pad(d.getMinutes())}分頃、`;
+    }
+  }
+  parts.push(`${head}${region}を震源とする地震がありました`);
+  const tail: string[] = [];
+  if (typeof e.depthKm === 'number' && Number.isFinite(e.depthKm)) {
+    tail.push(
+      e.depthKm < 10
+        ? '震源の深さはごく浅い'
+        : `震源の深さは約${Math.round(e.depthKm)}km`,
+    );
+  }
+  if (typeof e.magnitude === 'number' && Number.isFinite(e.magnitude)) {
+    tail.push(`地震の規模はM${e.magnitude.toFixed(1)}`);
+  }
+  if (e.maxIntensity) tail.push(`最大震度は${e.maxIntensity}`);
+  if (tail.length) parts.push(tail.join('、'));
+  return `${parts.join('。')}。`;
 }
 
 /**
@@ -127,6 +388,602 @@ export const KIND_LABEL: Record<string, string> = {
   'global-alert': '海外災害',
   'tide-info': '潮位情報',
 };
+
+/**
+ * 🖥️ 参照デザイン右パネルの1行分。valueが無い項目は作らず、
+ * DTO・本文にある値だけを出す（捏造しない）。
+ */
+export interface RefPanelRow {
+  label: string;
+  en: string;
+  value: string;
+  unit?: string;
+  size?: 'big' | 'region' | 'time' | 'medium';
+}
+
+/**
+ * 🖥️ 本文・タイトルから数値を拾う。見つからなければnull。
+ */
+function bodyNumber(e: EventDto, pattern: RegExp): string | null {
+  const text = `${e.title} ${e.body ?? ''}`;
+  const m = text.match(pattern);
+  return m?.[1] ?? null;
+}
+
+/**
+ * 🖥️ 本文・タイトルから語句を拾う。見つからなければnull。
+ */
+function bodyPhrase(e: EventDto, pattern: RegExp): string | null {
+  const text = `${e.title} ${e.body ?? ''}`;
+  const m = text.match(pattern);
+  return m?.[1] ?? m?.[0] ?? null;
+}
+
+/**
+ * 🖥️ 参照デザイン上部タイトル枠の見出し（種別名）。
+ * 津波は区分で警報・注意報を出し分ける。
+ */
+export function refTitle(e: EventDto): string {
+  if (e.kind === 'tsunami') {
+    if (e.tsunamiStatus === 'warning' || e.title.includes('津波警報')) {
+      return '津波警報';
+    }
+    if (e.tsunamiStatus === 'watch' || e.title.includes('津波注意報')) {
+      return '津波注意報';
+    }
+    return '津波情報';
+  }
+  if (e.kind === 'quake') return '震源・震度情報';
+  return KIND_LABEL[e.kind] ?? e.kind;
+}
+
+/**
+ * 🖥️ 参照デザイン右パネルの主指標行（種別ごと）。
+ * server公開DTOの構造化フィールドを優先し、無い場合だけ
+ * 本文・タイトルに明記された数値へフォールバックする。
+ * 取れない項目は行自体を出さない（捏造しない）。最後に対象
+ * 地域・発表時刻を共通で添えるため、全34種別で空にならない。
+ */
+export function refPanelRows(e: EventDto): RefPanelRow[] {
+  const rows: RefPanelRow[] = [];
+  const push = (
+    label: string,
+    en: string,
+    value: string | null | undefined,
+    unit?: string,
+    size: RefPanelRow['size'] = 'big',
+  ) => {
+    if (value !== null && value !== undefined && value !== '') {
+      rows.push({label, en, value, unit, size});
+    }
+  };
+  // 🖥️ 数値の整形。null・NaNは行を出さないためのnullにする。
+  const num = (v: number | null | undefined, digits = 0): string | null =>
+    typeof v === 'number' && Number.isFinite(v)
+      ? v.toLocaleString('ja-JP', {
+          minimumFractionDigits: digits,
+          maximumFractionDigits: digits,
+        })
+      : null;
+  const int = (v: number | null | undefined): string | null =>
+    typeof v === 'number' && Number.isFinite(v)
+      ? Math.round(v).toLocaleString('ja-JP')
+      : null;
+  // 🖥️ 一覧は先頭数件＋残件数。長すぎる地域列でパネルを潰さない。
+  const list = (values: string[] | undefined, max = 4): string | null => {
+    const clean = (values ?? []).filter(v => v && v.trim() !== '');
+    if (!clean.length) return null;
+    return clean.length > max
+      ? `${clean.slice(0, max).join('・')} ほか${clean.length - max}件`
+      : clean.join('・');
+  };
+  const regionRow = (label = '対象地域', en = 'Area') =>
+    push(label, en, e.region, undefined, 'region');
+  const phenomenaRow = () =>
+    push('現象', 'Phenomena', list(e.phenomena, 6), undefined, 'medium');
+  const detailAreasRow = () =>
+    push('対象区域', 'Areas', list(e.detailAreas), undefined, 'medium');
+  const alertLevelRow = () =>
+    push(
+      '警戒レベル',
+      'Alert Level',
+      int(e.alertLevel) ?? bodyNumber(e, /(?:警戒レベル|レベル)\s*(\d)/),
+    );
+  switch (e.kind) {
+    case 'tsunami': {
+      push(
+        '津波区分',
+        'Tsunami',
+        e.tsunamiStatus
+          ? (labelOf(TSUNAMI_LABEL, e.tsunamiStatus) ?? null)
+          : (e.tsunamiGrade ?? bodyPhrase(e, /(津波警報|津波注意報|津波予報)/)),
+        undefined,
+        'medium',
+      );
+      push(
+        '予想される高さ',
+        'Height',
+        e.tsunamiHeightLabel ??
+          num(e.tsunamiHeightM, 1) ??
+          bodyNumber(e, /高さ(?:は)?\s*(?:最大)?\s*([\d.]+)\s*m/),
+        e.tsunamiHeightLabel ? undefined : 'm',
+      );
+      push(
+        '到達予想',
+        'Arrival',
+        e.tsunamiArrivalLabel ??
+          (e.tsunamiArrivalAt && !Number.isNaN(Date.parse(e.tsunamiArrivalAt))
+            ? (() => {
+                const d = new Date(e.tsunamiArrivalAt);
+                return `${d.getHours()}時${String(d.getMinutes()).padStart(2, '0')}分`;
+              })()
+            : bodyPhrase(e, /(\d{1,2}時\d{1,2}分)/)),
+        undefined,
+        'time',
+      );
+      push(
+        '対象予報区',
+        'Areas',
+        list(
+          (e.tsunamiAreas ?? [])
+            .filter(a => a.grade !== 'Cancelled')
+            .map(a => a.name),
+        ),
+        undefined,
+        'medium',
+      );
+      regionRow('対象沿岸', 'Coast');
+      break;
+    }
+    case 'warning':
+    case 'marine-warning':
+    case 'marine-forecast':
+    case 'forecast':
+    case 'outlook':
+    case 'weather-info':
+    case 'quake-advisory': {
+      phenomenaRow();
+      if (!e.phenomena?.length) {
+        const types = [
+          '特別警報',
+          '大雨警報',
+          '洪水警報',
+          '暴風警報',
+          '波浪警報',
+          '高潮警報',
+          '大雪警報',
+          '海上暴風警報',
+          '大雨注意報',
+          '洪水注意報',
+          '強風注意報',
+          '波浪注意報',
+          '雷注意報',
+          '濃霧注意報',
+          '乾燥注意報',
+          'なだれ注意報',
+          '着雪注意報',
+          '霜注意報',
+          '低温注意報',
+        ].filter(name => `${e.title} ${e.body ?? ''}`.includes(name));
+        push(
+          '警報・注意報',
+          'Warning',
+          types.length ? types.join('・') : null,
+          undefined,
+          'medium',
+        );
+      }
+      push('天気', 'Weather', list(e.weather, 4), undefined, 'medium');
+      push('最低気温', 'Min Temp', num(e.tempMin, 0), '℃', 'medium');
+      push(
+        '最高気温',
+        'Max Temp',
+        num(e.tempMax, 0) ?? bodyNumber(e, /最高気温\s*([\d.]+)\s*(?:度|℃)/),
+        '℃',
+        'medium',
+      );
+      detailAreasRow();
+      regionRow();
+      break;
+    }
+    case 'typhoon': {
+      push(
+        '台風',
+        'Typhoon',
+        e.typhoonNumber
+          ? `第${e.typhoonNumber}号${e.typhoonName ? ` ${e.typhoonName}` : ''}`
+          : e.typhoonName,
+        undefined,
+        'medium',
+      );
+      push(
+        '中心気圧',
+        'Pressure',
+        int(e.centralPressureHpa) ?? bodyNumber(e, /中心気圧\s*([\d,]+)\s*hPa/),
+        'hPa',
+      );
+      push(
+        '最大風速',
+        'Max Wind',
+        num(e.maxWindSpeedMs, 0) ?? bodyNumber(e, /最大風速\s*([\d.]+)\s*m/),
+        'm/s',
+      );
+      push(
+        '最大瞬間風速',
+        'Gust',
+        num(e.maxGustSpeedMs, 0) ??
+          bodyNumber(e, /最大瞬間風速\s*([\d.]+)\s*m/),
+        'm/s',
+      );
+      push(
+        '進路',
+        'Course',
+        bodyPhrase(
+          e,
+          /((?:北東|南東|南西|北西|北|東|南|西)へ(?:時速\s*[\d.]+\s*km)?)/,
+        ),
+        undefined,
+        'medium',
+      );
+      regionRow('中心位置', 'Center');
+      break;
+    }
+    case 'river':
+    case 'flood': {
+      push('河川', 'River', e.riverName, undefined, 'medium');
+      push('観測所', 'Station', e.stationName, undefined, 'medium');
+      push(
+        '水位',
+        'Water Level',
+        num(e.riverLevelM, 2) ?? bodyNumber(e, /水位(?:は)?\s*([\d.]+)\s*m/),
+        'm',
+      );
+      push(
+        '氾濫危険水位',
+        'Danger Level',
+        num(e.floodDangerLevelM, 2) ??
+          bodyNumber(e, /氾濫危険水位(?:は)?\s*([\d.]+)\s*m/),
+        'm',
+      );
+      push('状態', 'State', e.riverState, undefined, 'medium');
+      push('10分雨量', 'Rain 10m', num(e.riverRain10mMm, 0), 'mm');
+      if (e.kind === 'flood') {
+        alertLevelRow();
+        phenomenaRow();
+        detailAreasRow();
+      }
+      regionRow('河川', 'River');
+      break;
+    }
+    case 'dam': {
+      push('ダム', 'Dam', e.stationName, undefined, 'medium');
+      push('河川', 'River', e.riverName, undefined, 'medium');
+      push('貯水率', 'Storage', num(e.damStorageRatePercent, 1), '%');
+      push('貯水位', 'Level', num(e.damStorageLevelM, 2), 'm');
+      push('流入量', 'Inflow', int(e.damInflowM3s), 'm³/s', 'medium');
+      push(
+        '放流量',
+        'Discharge',
+        int(e.damOutflowM3s) ?? bodyNumber(e, /放流量(?:は)?\s*([\d,]+)/),
+        'm³/s',
+      );
+      push(
+        '放流',
+        'Discharging',
+        e.damDischarging === true
+          ? '放流中'
+          : e.damDischarging === false
+            ? '放流なし'
+            : null,
+        undefined,
+        'medium',
+      );
+      regionRow('ダム', 'Dam');
+      break;
+    }
+    case 'evacuation': {
+      push(
+        '警戒レベル',
+        'Alert Level',
+        int(e.evacuationLevel ?? e.alertLevel) ??
+          bodyNumber(e, /(?:警戒レベル|レベル)\s*(\d)/),
+      );
+      push(
+        '対象世帯',
+        'Households',
+        int(e.targetHouseholds) ?? bodyNumber(e, /([\d,]+)\s*世帯/),
+        '世帯',
+      );
+      push(
+        '対象人数',
+        'People',
+        int(e.targetPeople) ?? bodyNumber(e, /([\d,]+)\s*人/),
+        '人',
+      );
+      push(
+        '対象地区',
+        'Districts',
+        list((e.evacDistricts ?? []).map(d => d.name)),
+        undefined,
+        'medium',
+      );
+      push('自治体', 'City', e.evacCity, undefined, 'region');
+      regionRow();
+      break;
+    }
+    case 'volcano': {
+      push(
+        '噴火警戒レベル',
+        'Volcano Level',
+        int(e.volcanoLevel) ??
+          bodyNumber(e, /(?:噴火警戒レベル|レベル)\s*(\d)/),
+      );
+      push(
+        'レベル名称',
+        'Level Name',
+        e.volcanoLevelLabel,
+        undefined,
+        'medium',
+      );
+      push(
+        '噴煙の高さ',
+        'Plume',
+        bodyNumber(e, /噴煙[^。]*?([\d,]+)\s*m/),
+        'm',
+      );
+      phenomenaRow();
+      detailAreasRow();
+      regionRow('火山名', 'Volcano');
+      break;
+    }
+    case 'power-outage': {
+      const households =
+        int(e.households) ?? bodyNumber(e, /約?\s*([\d,]+)\s*(?:軒|戸)/);
+      push(
+        '停電戸数',
+        'Outage',
+        households,
+        e.outageLessThan ? '軒未満' : '軒',
+      );
+      push('前回戸数', 'Previous', int(e.previousHouseholds), '軒');
+      push('事業者', 'Company', e.companyName, undefined, 'medium');
+      push(
+        '復旧見込み',
+        'Restoration',
+        e.restorationEstimate,
+        undefined,
+        'medium',
+      );
+      push(
+        '対象市区町村',
+        'Municipality',
+        e.municipality ?? e.region,
+        undefined,
+        'region',
+      );
+      break;
+    }
+    case 'heat': {
+      push(
+        '暑さ指数',
+        'WBGT',
+        num(e.wbgtMax, 1) ?? bodyNumber(e, /(?:暑さ指数|WBGT)[^。]*?([\d.]+)/),
+      );
+      alertLevelRow();
+      push(
+        '最高気温',
+        'Max Temp',
+        num(e.tempMax, 0) ?? bodyNumber(e, /最高気温\s*([\d.]+)\s*(?:度|℃)/),
+        '℃',
+      );
+      phenomenaRow();
+      detailAreasRow();
+      regionRow();
+      break;
+    }
+    case 'sediment':
+    case 'lightning': {
+      alertLevelRow();
+      phenomenaRow();
+      detailAreasRow();
+      regionRow();
+      break;
+    }
+    case 'hazard-risk': {
+      alertLevelRow();
+      push('危険度', 'Risk', e.alertLevelName, undefined, 'medium');
+      const el = e.hazardElements;
+      if (el) {
+        push('土砂', 'Landslide', int(el.land), undefined, 'medium');
+        push('浸水', 'Inundation', int(el.inund), undefined, 'medium');
+        push('洪水', 'Flood', int(el.floodMesh), undefined, 'medium');
+      }
+      regionRow();
+      break;
+    }
+    case 'tornado':
+    case 'record-rain':
+    case 'linear-rain': {
+      push('雨量', 'Rainfall', bodyNumber(e, /([\d.]+)\s*(?:ミリ|mm)/), 'mm');
+      phenomenaRow();
+      detailAreasRow();
+      regionRow();
+      break;
+    }
+    case 'tide':
+    case 'tide-info': {
+      push('観測所', 'Station', e.stationName, undefined, 'medium');
+      push('潮位', 'Tide Level', int(e.tideLevelCm), 'cm');
+      push('偏差', 'Departure', int(e.tideDepartureCm), 'cm', 'medium');
+      push('最高潮位', 'Max Tide', int(e.tideMaxLevelCm), 'cm');
+      phenomenaRow();
+      detailAreasRow();
+      regionRow();
+      break;
+    }
+    case 'wave': {
+      push('観測所', 'Station', e.stationName, undefined, 'medium');
+      push('波高', 'Wave Height', num(e.waveHeightM, 1), 'm');
+      push('周期', 'Period', num(e.wavePeriodS, 1), 's', 'medium');
+      push('波向', 'Direction', e.waveDirectionJa, undefined, 'medium');
+      regionRow();
+      break;
+    }
+    case 'air-quality': {
+      push('観測所', 'Station', e.stationName, undefined, 'medium');
+      push('PM2.5', 'PM2.5', int(e.pm25), 'µg/m³');
+      regionRow();
+      break;
+    }
+    case 'telecom-outage': {
+      push('事業者', 'Carrier', e.carrierName, undefined, 'medium');
+      push(
+        '状態',
+        'Status',
+        e.telecomStatusLabel ??
+          (e.telecomStatus === 'down'
+            ? '利用不可'
+            : e.telecomStatus === 'degraded'
+              ? '不安定'
+              : null),
+        undefined,
+        'medium',
+      );
+      regionRow();
+      break;
+    }
+    case 'road-closure': {
+      push('路線', 'Road', e.roadName, undefined, 'medium');
+      push('区間', 'Section', e.roadSection, undefined, 'medium');
+      push('原因', 'Cause', e.roadCause, undefined, 'medium');
+      regionRow();
+      break;
+    }
+    case 'fdma-report': {
+      push('報告番号', 'Report No.', int(e.reportNumber));
+      const d = e.damageTotals;
+      if (d) {
+        push('死者', 'Deaths', int(d.deaths), '人', 'medium');
+        push('行方不明', 'Missing', int(d.missing), '人', 'medium');
+        push('負傷者', 'Injured', int(d.injuredTotal), '人', 'medium');
+        push('住家被害', 'Houses', int(d.housesTotal), '棟', 'medium');
+      }
+      regionRow();
+      break;
+    }
+    case 'global-alert': {
+      push(
+        '警戒レベル',
+        'Alert Level',
+        e.globalAlertLevel,
+        undefined,
+        'medium',
+      );
+      push('種別', 'Type', e.globalEventType, undefined, 'medium');
+      push('規模', 'Magnitude', num(e.magnitude, 1));
+      push('MMI', 'MMI', num(e.mmi, 1), undefined, 'medium');
+      regionRow('震源地', 'Epicenter');
+      break;
+    }
+    case 'quake':
+    case 'eew':
+    case 'userquake': {
+      push('最大震度', 'Max Intensity', e.maxIntensity);
+      push('規模', 'Magnitude', num(e.magnitude, 1));
+      push(
+        '深さ',
+        'Depth',
+        typeof e.depthKm === 'number' && Number.isFinite(e.depthKm)
+          ? `${Math.round(e.depthKm)}`
+          : null,
+        'km',
+      );
+      push(
+        '長周期地震動階級',
+        'Long Period',
+        int(e.longPeriodClass),
+        undefined,
+        'medium',
+      );
+      push('MMI', 'MMI', num(e.mmi, 1), undefined, 'medium');
+      push(
+        '津波',
+        'Tsunami',
+        e.tsunamiComment ??
+          (e.tsunamiStatus
+            ? (labelOf(TSUNAMI_LABEL, e.tsunamiStatus) ?? null)
+            : null),
+        undefined,
+        'medium',
+      );
+      regionRow('震源地', 'Epicenter');
+      break;
+    }
+    default: {
+      phenomenaRow();
+      detailAreasRow();
+      regionRow();
+      break;
+    }
+  }
+  // 🖥️ 共通行: 重要度・状態・発表時刻。値が無いものは出さない。
+  push(
+    '重要度',
+    'Severity',
+    labelOf(SEVERITY_LABEL, e.severity) ?? null,
+    undefined,
+    'medium',
+  );
+  if (e.occurredAt && !Number.isNaN(Date.parse(e.occurredAt))) {
+    const d = new Date(e.occurredAt);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    push(
+      '発表時刻',
+      'Date',
+      `${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`,
+      undefined,
+      'time',
+    );
+  }
+  push(
+    '状態',
+    'Status',
+    labelOf(STATUS_LABEL, e.status) ?? null,
+    undefined,
+    'medium',
+  );
+  return rows.slice(0, 7);
+}
+
+/**
+ * 🖥️ 参照デザイン下部バナー。見出しは種別ごとの呼びかけ、
+ * 本文は対象地域と説明文の冒頭（無ければタイトル）。
+ */
+export function refBanner(e: EventDto): {head: string; main: string} {
+  const headByKind: Record<string, string> = {
+    tsunami: '海岸や川の河口付近から離れてください',
+    warning: '対象地域では気象状況に警戒してください',
+    typhoon: '暴風・大雨・高波に警戒してください',
+    flood: '河川の増水・氾濫に警戒してください',
+    river: '河川の水位上昇に注意してください',
+    sediment: '土砂災害に警戒してください',
+    evacuation: '自治体の避難情報に従って行動してください',
+    volcano: '火口周辺への立入り規制を確認してください',
+    'power-outage': '停電の復旧見込みは事業者発表を確認してください',
+    heat: '熱中症予防のため水分・塩分を補給してください',
+    'record-rain': '浸水・土砂災害に厳重に警戒してください',
+    'linear-rain': '線状降水帯による大雨災害に警戒してください',
+    tornado: '竜巻などの激しい突風に注意してください',
+  };
+  const head =
+    headByKind[e.kind] ?? `${KIND_LABEL[e.kind] ?? e.kind}の最新情報`;
+  const body = (e.body ?? '').trim();
+  const firstSentence = body ? body.split('。')[0]! + '。' : '';
+  const main = e.region
+    ? `${e.region}${firstSentence ? `　${firstSentence}` : ''}`
+    : firstSentence || e.title;
+  return {head, main: main.slice(0, 140)};
+}
 
 const SEVERITY_RANK: Record<string, number> = {
   info: 0,
@@ -266,6 +1123,14 @@ export function fitRange(
     points.push([focus.longitude, focus.latitude]);
   }
   for (const pref of prefIntensity(focus).keys()) {
+    const label = prefLabels.get(pref);
+    if (label) points.push(label);
+  }
+  // 🌋 EEWは予想震度区域と警報対象県も地図範囲へ入れる。
+  for (const pref of [
+    ...eewPrefIntensity(focus).keys(),
+    ...(focus.warnAreas ?? []),
+  ]) {
     const label = prefLabels.get(pref);
     if (label) points.push(label);
   }
@@ -683,8 +1548,88 @@ export function speechText(text: string): string {
 }
 
 /**
+ * 🌦️ ナウキャストの1フレーム。時刻は気象庁タイルのUTC表記
+ * （YYYYMMDDHHMMSS）のまま保持し、表示時にJSTへ直す。
+ */
+export interface NowcastFrame {
+  basetime: string;
+  validtime: string;
+  /**
+   * 🌦️ 基準時刻からの分数。0は観測、正は予測。
+   */
+  offsetMin: number;
+}
+
+function nowcastTimeMs(value: string): number {
+  const m = value.match(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$/);
+  if (!m) return NaN;
+  return Date.UTC(
+    Number(m[1]),
+    Number(m[2]) - 1,
+    Number(m[3]),
+    Number(m[4]),
+    Number(m[5]),
+    Number(m[6]),
+  );
+}
+
+/**
+ * 🌦️ 気象庁targetTimes（N1実況・N2予報）から表示フレームを作る。
+ * 実況の最新を観測とし、予報は+10分刻みで+60分まで拾う。
+ * 予報が取れていない場合は観測だけを返し、捏造しない。
+ */
+export function nowcastFrames(
+  observed: unknown,
+  forecast: unknown,
+): NowcastFrame[] {
+  const entries = (raw: unknown) =>
+    (Array.isArray(raw) ? raw : []).filter(
+      (item): item is {basetime: string; validtime: string} =>
+        !!item &&
+        typeof item === 'object' &&
+        typeof (item as {basetime?: unknown}).basetime === 'string' &&
+        typeof (item as {validtime?: unknown}).validtime === 'string' &&
+        Number.isFinite(nowcastTimeMs((item as {basetime: string}).basetime)) &&
+        Number.isFinite(nowcastTimeMs((item as {validtime: string}).validtime)),
+    );
+  const obs = entries(observed).sort(
+    (a, b) => nowcastTimeMs(b.validtime) - nowcastTimeMs(a.validtime),
+  )[0];
+  if (!obs) return [];
+  const frames: NowcastFrame[] = [
+    {basetime: obs.basetime, validtime: obs.validtime, offsetMin: 0},
+  ];
+  const baseMs = nowcastTimeMs(obs.basetime);
+  const wanted = [10, 20, 30, 40, 50, 60];
+  const fc = entries(forecast)
+    .filter(item => item.basetime === obs.basetime)
+    .sort((a, b) => nowcastTimeMs(a.validtime) - nowcastTimeMs(b.validtime));
+  for (const offset of wanted) {
+    const hit = fc.find(
+      item =>
+        Math.round((nowcastTimeMs(item.validtime) - baseMs) / 60_000) ===
+        offset,
+    );
+    if (hit) frames.push({...hit, offsetMin: offset});
+  }
+  return frames;
+}
+
+/**
+ * 🌦️ ナウキャスト時刻（UTC表記）をJSTのHH:MM表示へ直す。
+ */
+export function nowcastTimeLabel(value: string): string {
+  const ms = nowcastTimeMs(value);
+  if (!Number.isFinite(ms)) return '--:--';
+  const d = new Date(ms + 9 * 3_600_000);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
+}
+
+/**
  * 💡 停電マップ用に、停電イベントを都道府県別の戸数へ集計する。
- * 戸数は本文・タイトルの「約○軒／○戸」表記から拾う。
+ * 戸数はDTOのhouseholdsを優先し、無ければ本文・タイトルの
+ * 「約○軒／○戸」表記から拾う。
  */
 export const PREFECTURE_NAMES = [
   '北海道',
@@ -746,7 +1691,12 @@ export function outageByPref(
     const pref = PREFECTURE_NAMES.find(name => text.includes(name));
     if (!pref) continue;
     const m = text.match(/約?\s*([\d,]+)\s*(?:軒|戸)/);
-    const households = m ? Number(m[1]!.replaceAll(',', '')) : 0;
+    const households =
+      typeof e.households === 'number' && Number.isFinite(e.households)
+        ? e.households
+        : m
+          ? Number(m[1]!.replaceAll(',', ''))
+          : 0;
     const cur = out.get(pref) ?? {households: 0, count: 0};
     cur.households += households;
     cur.count += 1;
@@ -755,13 +1705,26 @@ export function outageByPref(
   return out;
 }
 
-/** 停電戸数から地図の塗り色を決める。 */
+/**
+ * 💡 停電戸数の色階級（参照カードの凡例）。100軒未満は淡黄、
+ * 100軒以上は黄、1,000軒以上は橙、1万軒以上は赤。
+ */
+export const OUTAGE_LEGEND: {color: string; label: string}[] = [
+  {color: '#FFF3B0', label: '100軒未満'},
+  {color: '#FFD60A', label: '100軒以上'},
+  {color: '#FF9500', label: '1,000軒以上'},
+  {color: '#E00000', label: '1万軒以上'},
+];
+
+/**
+ * 💡 停電戸数から地図の塗り色を決める（OUTAGE_LEGENDと同階級）。
+ */
 export function outageColor(households: number): string {
-  if (households >= 10000) return '#c00000';
-  if (households >= 1000) return '#e5484d';
-  if (households >= 100) return '#ed7d31';
-  if (households > 0) return '#ffd966';
-  return '#5b9bd5';
+  if (households >= 10000) return '#E00000';
+  if (households >= 1000) return '#FF9500';
+  if (households >= 100) return '#FFD60A';
+  if (households > 0) return '#FFF3B0';
+  return '#406070';
 }
 
 /**
@@ -777,10 +1740,10 @@ export function kyoshinCircles(
   const depthFactor = Math.max(0.5, 1 - (depthKm ?? 10) / 300);
   const base = Math.max(0.3, (m - 3.5) * 0.55) * depthFactor;
   return [
-    {label: '震度5弱以上', radiusDeg: base * 0.45, color: '#e5484d'},
-    {label: '震度4', radiusDeg: base * 0.75, color: '#ed7d31'},
-    {label: '震度3', radiusDeg: base * 1.15, color: '#ffd966'},
-    {label: '震度1', radiusDeg: base * 1.8, color: '#9aa5b1'},
+    {label: '震度5弱以上', radiusDeg: base * 0.45, color: '#FFB000'},
+    {label: '震度4', radiusDeg: base * 0.75, color: '#FFFF60'},
+    {label: '震度3', radiusDeg: base * 1.15, color: '#00B8B8'},
+    {label: '震度1', radiusDeg: base * 1.8, color: '#406070'},
   ];
 }
 
@@ -828,6 +1791,76 @@ export const LAYER_KINDS: Partial<Record<MapLayer, string[]>> = {
   evacuation: ['evacuation'],
   transport: ['road-closure', 'traffic-anomaly', 'telecom-outage'],
   world: ['global-alert'],
+};
+
+/**
+ * 🗺️ 地図層ごとの凡例（参照デザインの黒地・白枠に合わせた色）。
+ * 震度・停電・雨雲は専用凡例を使うため空にする。
+ */
+export const LAYER_LEGEND: Record<MapLayer, {color: string; label: string}[]> =
+  {
+    quake: [],
+    outage: [],
+    rain: [],
+    alert: [
+      {color: '#FFB000', label: '推定震度5弱以上'},
+      {color: '#FFFF60', label: '推定震度4'},
+      {color: '#00B8B8', label: '推定震度3'},
+      {color: '#406070', label: '推定震度1'},
+    ],
+    typhoon: [
+      {color: '#ffd60a', label: '台風中心'},
+      {color: '#ff9500', label: '暴風域の目安'},
+    ],
+    tsunami: [
+      {color: '#2070e0', label: '津波警報・注意報の対象'},
+      {color: '#7fd4ff', label: '津波情報'},
+    ],
+    volcano: [1, 2, 3, 4, 5].map(level => ({
+      color: VOLCANO_LEVEL_BG_COLORS[level]!,
+      label: `噴火警戒レベル${level}`,
+    })),
+    river: [
+      {color: '#2070e0', label: '河川・洪水情報'},
+      {color: '#00b8b8', label: 'ダム情報'},
+    ],
+    evacuation: [
+      {color: '#ff8000', label: '避難情報の対象'},
+      {color: '#e00000', label: '複数件の対象'},
+    ],
+    transport: [
+      {color: '#ff9500', label: '道路通行止め'},
+      {color: '#b0bec5', label: '交通・通信異常'},
+    ],
+    heat: [
+      {color: '#900090', label: '震度7級'},
+      {color: '#e00000', label: '震度6弱級'},
+      {color: '#ffb000', label: '震度5弱級'},
+      {color: '#2070e0', label: '震度2級'},
+    ],
+    world: [
+      {color: '#e00000', label: 'M7以上'},
+      {color: '#ff8000', label: 'M6以上'},
+      {color: '#ffd60a', label: 'M4.5以上'},
+    ],
+  };
+
+/**
+ * 🗺️ 地図層のマーカー・塗り色（分類表と揃える）。
+ */
+export const LAYER_COLOR: Record<MapLayer, string> = {
+  quake: '#ffffff',
+  outage: '#ff8000',
+  alert: '#ffb000',
+  rain: '#4da3ff',
+  typhoon: '#ffd60a',
+  tsunami: '#2070e0',
+  volcano: '#c792ff',
+  river: '#2070e0',
+  evacuation: '#ff8000',
+  transport: '#b0bec5',
+  heat: '#e00000',
+  world: '#ffd60a',
 };
 
 /**

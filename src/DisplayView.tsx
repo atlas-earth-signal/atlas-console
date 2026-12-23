@@ -1,4 +1,11 @@
-import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from 'react';
 import {
   SEVERITY_LABEL,
   itemsOf,
@@ -9,6 +16,8 @@ import {
 import {atlasNative} from './api-base.ts';
 import {
   INTENSITY_COLORS,
+  INTENSITY_TEXT_COLORS,
+  OUTAGE_LEGEND,
   INTENSITY_LABELS,
   INTENSITY_ORDER,
   JAPAN_RANGE,
@@ -16,6 +25,18 @@ import {
   TSUNAMI_LABEL,
   alertLevel,
   alertList,
+  eewFillColor,
+  eewPrefIntensity,
+  kindColor,
+  kindGroup,
+  refBanner,
+  refPanelRows,
+  refTitle,
+  nowcastFrames,
+  nowcastTimeLabel,
+  quakeBannerText,
+  waveRadiiKm,
+  type NowcastFrame,
   dedupeQuakes,
   depthText,
   elapsedText,
@@ -26,7 +47,9 @@ import {
   intensityPointGroups,
   intensityRank,
   isJapanEvent,
+  LAYER_COLOR,
   LAYER_KINDS,
+  LAYER_LEGEND,
   MAP_LAYERS,
   MAP_LAYER_LABEL,
   WORLD_LAND,
@@ -45,6 +68,12 @@ import {
   summarize,
   type DisplayRange,
 } from './display.ts';
+import {
+  EpicenterMark,
+  IntensityIcon,
+  LongPeriodIcon,
+  VolcanoPill,
+} from './icons.tsx';
 
 /**
  * 💡 都道府県形状1件分（/api/v1/console-geo の応答）。
@@ -80,32 +109,91 @@ function displayParams(): URLSearchParams {
 function demoEvent(kind: string): EventDto | null {
   const nowIso = new Date().toISOString();
   if (kind === 'eew') {
+    // 🧪 参照画面相当のテスト表示（熊本・第12報・M6.7・震度7）。
+    // 発生時刻は少し前に置き、P波・S波円が見える大きさにする。
+    const area = (
+      pref: string,
+      name: string,
+      scale: number,
+      lg: number | null = null,
+    ) => ({pref, name, scale, scaleTo: null, lgFrom: lg, lgTo: lg});
     return {
       id: 'demo-eew',
       kind: 'eew',
-      title: '【テスト】熊本県熊本地方で地震 緊急地震速報',
-      body: '熊本県熊本地方で最大震度5強程度の揺れが予想されます。（配信テスト表示）',
+      title: '【テスト】緊急地震速報（警報） 熊本県熊本地方',
+      body: '熊本県熊本地方で最大震度7程度の揺れが予想されます。（配信テスト表示）',
       region: '熊本県熊本地方',
       severity: 'critical',
       status: 'active',
-      magnitude: 6.1,
+      magnitude: 6.7,
+      depthKm: 10,
       latitude: 32.8,
       longitude: 130.7,
-      occurredAt: nowIso,
+      occurredAt: new Date(Date.now() - 45_000).toISOString(),
       source: null,
-      maxIntensity: '5強',
+      maxIntensity: '7',
+      eewState: 'warning',
+      eewSerial: 12,
+      warnAreas: [
+        '熊本県',
+        '長崎県',
+        '鹿児島県',
+        '宮崎県',
+        '福岡県',
+        '大分県',
+        '佐賀県',
+      ],
+      areaScales: [
+        area('熊本県', '熊本県熊本地方', 70, 4),
+        area('熊本県', '熊本県阿蘇地方', 60, 3),
+        area('熊本県', '熊本県天草・芦北地方', 55, 3),
+        area('大分県', '大分県中部', 55, 2),
+        area('宮崎県', '宮崎県北部平野部', 55, 2),
+        area('鹿児島県', '鹿児島県薩摩地方', 50, 2),
+        area('長崎県', '長崎県南西部', 50, 2),
+        area('福岡県', '福岡県福岡地方', 45, 1),
+        area('佐賀県', '佐賀県南部', 45, 1),
+        area('山口県', '山口県西部', 40),
+        area('広島県', '広島県南西部', 30),
+        area('愛媛県', '愛媛県南予', 30),
+        area('高知県', '高知県西部', 20),
+        area('岡山県', '岡山県南部', 20),
+        area('島根県', '島根県東部', 10),
+      ],
     };
   }
   if (kind === 'tsunami') {
-    const base = demoEvent('quake');
-    return base
-      ? {
-          ...base,
-          id: 'demo-tsunami',
-          title: '【テスト】地震情報 熊本県熊本地方 M6.1 津波警報',
-          tsunamiStatus: 'warning',
-        }
-      : null;
+    // 🧪 津波警報のテスト表示（高さ・到達予想つき）。
+    return {
+      id: 'demo-tsunami',
+      kind: 'tsunami',
+      title: '【テスト】津波警報 熊本県天草・芦北沿岸',
+      body: '予想される津波の高さは最大3mです。第1波の到達予想は14時20分です。海岸や川の河口付近から離れてください。（配信テスト表示）',
+      region: '熊本県天草・芦北沿岸',
+      severity: 'critical',
+      status: 'active',
+      magnitude: 6.7,
+      depthKm: 10,
+      latitude: 32.4,
+      longitude: 130.4,
+      occurredAt: nowIso,
+      source: null,
+      tsunamiStatus: 'warning',
+      tsunamiGrade: 'Warning',
+      tsunamiHeightM: 3,
+      tsunamiHeightLabel: '3m',
+      tsunamiArrivalLabel: '14時20分',
+      tsunamiAreas: [
+        {
+          name: '熊本県天草・芦北沿岸',
+          grade: 'Warning',
+          maxHeightLabel: '3m',
+          maxHeightValue: 3,
+          arrivalTime: null,
+          arrivalLabel: '14時20分',
+        },
+      ],
+    };
   }
   if (kind === 'quake') {
     return {
@@ -124,6 +212,8 @@ function demoEvent(kind: string): EventDto | null {
       source: null,
       maxIntensity: '5強',
       tsunamiStatus: 'none',
+      longPeriodClass: 2,
+      tsunamiComment: '津波の心配はありません',
       intensityPoints: [
         {pref: '熊本県', addr: '熊本市', scale: '5+', isArea: false},
         {pref: '熊本県', addr: '宇城市', scale: '5-', isArea: false},
@@ -136,7 +226,338 @@ function demoEvent(kind: string): EventDto | null {
       ],
     };
   }
-  return null;
+  // 🧪 全34種別のテスト表示（?demo=<kind>）。主指標が本文から
+  // 読める形で置き、配信前に種別ごとの見え方を確認できる。
+  const samples: Record<string, Partial<EventDto>> = {
+    warning: {
+      phenomena: ['大雨警報', '洪水警報'],
+      detailAreas: ['熊本県熊本地方'],
+      title: '【テスト】熊本県熊本地方 大雨警報・洪水警報',
+      body: '熊本県熊本地方に大雨警報・洪水警報を発表しました。土砂災害や河川の増水に警戒してください。（配信テスト表示）',
+      region: '熊本県熊本地方',
+      severity: 'high',
+      latitude: 32.8,
+      longitude: 130.7,
+    },
+    typhoon: {
+      typhoonNumber: 10,
+      centralPressureHpa: 945,
+      maxWindSpeedMs: 45,
+      maxGustSpeedMs: 65,
+      title: '【テスト】台風第10号 鹿児島県奄美地方へ接近',
+      body: '台風第10号は中心気圧945hPa、中心付近の最大風速45m/s、最大瞬間風速65m/sで、北東へ時速25kmで進んでいます。（配信テスト表示）',
+      region: '鹿児島県奄美地方の南',
+      severity: 'high',
+      latitude: 28.5,
+      longitude: 129.5,
+    },
+    flood: {
+      title: '【テスト】白川 氾濫警戒情報',
+      body: '白川の水位は4.25mに達し、氾濫危険水位は4.50mです。河川の増水に警戒してください。（配信テスト表示）',
+      region: '熊本県白川',
+      severity: 'high',
+      latitude: 32.81,
+      longitude: 130.7,
+    },
+    sediment: {
+      title: '【テスト】熊本県熊本地方 土砂災害警戒情報',
+      body: '熊本県熊本地方では土砂災害の危険度が高まっています。崖や沢の近くから離れてください。（配信テスト表示）',
+      region: '熊本県熊本地方',
+      severity: 'high',
+      latitude: 32.85,
+      longitude: 130.75,
+    },
+    tornado: {
+      title: '【テスト】熊本県熊本地方 竜巻注意情報',
+      body: '熊本県熊本地方で竜巻などの激しい突風が発生しやすい気象状況です。空の様子に注意してください。（配信テスト表示）',
+      region: '熊本県熊本地方',
+      severity: 'medium',
+      latitude: 32.8,
+      longitude: 130.7,
+    },
+    'record-rain': {
+      title: '【テスト】記録的短時間大雨情報 熊本県熊本地方',
+      body: '熊本県熊本地方で1時間に120ミリの猛烈な雨が降りました。浸水や土砂災害に厳重に警戒してください。（配信テスト表示）',
+      region: '熊本県熊本地方',
+      severity: 'critical',
+      latitude: 32.8,
+      longitude: 130.7,
+    },
+    'linear-rain': {
+      title: '【テスト】線状降水帯 熊本県熊本地方',
+      body: '熊本県熊本地方に線状降水帯が発生し、1時間に90ミリの猛烈な雨が降っています。（配信テスト表示）',
+      region: '熊本県熊本地方',
+      severity: 'critical',
+      latitude: 32.8,
+      longitude: 130.7,
+    },
+    volcano: {
+      volcanoLevel: 3,
+      volcanoLevelLabel: '入山規制',
+      title: '【テスト】火山名 桜島 噴火警戒レベル3',
+      body: '現在、桜島は噴火警戒レベル3（入山規制）です。噴煙は火口縁上2,500mまで上がりました。（配信テスト表示）',
+      region: '桜島',
+      severity: 'high',
+      latitude: 31.58,
+      longitude: 130.66,
+    },
+    river: {
+      riverName: '球磨川',
+      stationName: '人吉',
+      riverLevelM: 3.8,
+      floodDangerLevelM: 4.2,
+      title: '【テスト】球磨川 水位情報',
+      body: '球磨川の水位は3.80mで、氾濫危険水位は4.20mです。水位の上昇に注意してください。（配信テスト表示）',
+      region: '熊本県球磨川',
+      severity: 'medium',
+      latitude: 32.21,
+      longitude: 130.62,
+    },
+    dam: {
+      stationName: '市房ダム',
+      damStorageRatePercent: 82.5,
+      damOutflowM3s: 120,
+      damDischarging: true,
+      title: '【テスト】市房ダム 放流情報',
+      body: '市房ダムは放流量120m³/sで放流を開始しました。下流河川の水位上昇に注意してください。（配信テスト表示）',
+      region: '熊本県市房ダム',
+      severity: 'medium',
+      latitude: 32.28,
+      longitude: 131.05,
+    },
+    heat: {
+      wbgtMax: 33,
+      alertLevel: 4,
+      title: '【テスト】熱中症警戒アラート 熊本県',
+      body: '熊本県では暑さ指数は33に達する見込みで、最高気温36度が予想されます。熱中症予防を徹底してください。（配信テスト表示）',
+      region: '熊本県',
+      severity: 'high',
+      latitude: 32.8,
+      longitude: 130.7,
+    },
+    evacuation: {
+      evacuationLevel: 4,
+      targetHouseholds: 12340,
+      targetPeople: 28900,
+      evacCity: '熊本市',
+      evacDistricts: [{name: '中央区', category: '避難指示', level: 4}],
+      title: '【テスト】避難指示 熊本市中央区 警戒レベル4',
+      body: '警戒レベル4、避難指示を発令しました。対象は12,340世帯、28,900人です。危険な場所から全員避難してください。（配信テスト表示）',
+      region: '熊本県熊本市中央区',
+      severity: 'critical',
+      latitude: 32.8,
+      longitude: 130.71,
+    },
+    'quake-advisory': {
+      title: '【テスト】南海トラフ地震臨時情報 調査中',
+      body: '南海トラフ沿いで通常と異なる地殻活動が観測され、調査を開始しました。公式発表を確認してください。（配信テスト表示）',
+      region: '南海トラフ沿い',
+      severity: 'high',
+      latitude: 33.5,
+      longitude: 135.5,
+    },
+    'weather-info': {
+      title: '【テスト】熊本県気象情報 大雨に関する情報',
+      body: '熊本県では明日明け方にかけて大雨となる見込みです。土砂災害や河川の増水に注意してください。（配信テスト表示）',
+      region: '熊本県',
+      severity: 'medium',
+      latitude: 32.8,
+      longitude: 130.7,
+    },
+    'power-outage': {
+      title: '【テスト】停電情報 熊本県熊本市',
+      body: '熊本県熊本市で約43,560軒が停電しています。復旧見込みは事業者発表を確認してください。（配信テスト表示）',
+      region: '熊本県熊本市',
+      severity: 'high',
+      latitude: 32.8,
+      longitude: 130.71,
+      households: 43560,
+      previousHouseholds: 51200,
+      companyName: '九州電力送配電',
+      municipality: '熊本市',
+    },
+    'telecom-outage': {
+      carrierName: 'テスト通信',
+      telecomStatusLabel: 'つながりにくい',
+      title: '【テスト】通信障害 熊本県の一部',
+      body: '熊本県の一部で携帯電話がつながりにくい状況です。復旧作業を行っています。（配信テスト表示）',
+      region: '熊本県',
+      severity: 'medium',
+      latitude: 32.8,
+      longitude: 130.7,
+    },
+    tide: {
+      stationName: '熊本港',
+      tideLevelCm: 420,
+      tideDepartureCm: 35,
+      title: '【テスト】潮位情報 熊本港',
+      body: '熊本港の潮位は平常より高くなっています。高潮に注意してください。（配信テスト表示）',
+      region: '熊本港',
+      severity: 'medium',
+      latitude: 32.76,
+      longitude: 130.58,
+    },
+    lightning: {
+      title: '【テスト】雷注意報 熊本県熊本地方',
+      body: '熊本県熊本地方では落雷や突風に注意してください。（配信テスト表示）',
+      region: '熊本県熊本地方',
+      severity: 'low',
+      latitude: 32.8,
+      longitude: 130.7,
+    },
+    'fdma-report': {
+      reportNumber: 3,
+      damageTotals: {deaths: 0, missing: 1, injuredTotal: 12, housesTotal: 34},
+      title: '【テスト】消防庁情報 熊本県の被害状況',
+      body: '熊本県内で住家被害の報告があります。詳細は公式発表を確認してください。（配信テスト表示）',
+      region: '熊本県',
+      severity: 'high',
+      latitude: 32.8,
+      longitude: 130.7,
+    },
+    'marine-warning': {
+      title: '【テスト】海上暴風警報 有明海',
+      body: '有明海では海上暴風警報を発表しました。船舶は厳重に警戒してください。（配信テスト表示）',
+      region: '有明海',
+      severity: 'high',
+      latitude: 32.9,
+      longitude: 130.3,
+    },
+    'marine-forecast': {
+      title: '【テスト】海上予報 有明海',
+      body: '有明海では風がやや強く、波が高い見込みです。（配信テスト表示）',
+      region: '有明海',
+      severity: 'low',
+      latitude: 32.9,
+      longitude: 130.3,
+    },
+    forecast: {
+      weather: ['雨'],
+      tempMin: 18,
+      tempMax: 24,
+      title: '【テスト】天気予報 熊本県熊本地方',
+      body: '熊本県熊本地方は明日は雨で、最高気温24度が予想されます。（配信テスト表示）',
+      region: '熊本県熊本地方',
+      severity: 'info',
+      latitude: 32.8,
+      longitude: 130.7,
+    },
+    outlook: {
+      title: '【テスト】天候見通し 九州北部地方',
+      body: '九州北部地方では向こう1週間、平年より気温が高い見込みです。（配信テスト表示）',
+      region: '九州北部地方',
+      severity: 'info',
+      latitude: 33.5,
+      longitude: 130.9,
+    },
+    'road-closure': {
+      roadName: '国道57号',
+      roadSection: '熊本市〜大津町',
+      roadCause: '土砂崩れ',
+      title: '【テスト】国道57号 通行止め',
+      body: '国道57号は土砂崩れのため通行止めとなっています。迂回路を確認してください。（配信テスト表示）',
+      region: '熊本県国道57号',
+      severity: 'medium',
+      latitude: 32.88,
+      longitude: 131.05,
+    },
+    userquake: {
+      title: '【テスト】地震感知 熊本県周辺',
+      body: '熊本県周辺で揺れの感知報告が集まっています。公式発表を確認してください。（配信テスト表示）',
+      region: '熊本県周辺',
+      severity: 'medium',
+      latitude: 32.8,
+      longitude: 130.7,
+    },
+    'hazard-risk': {
+      alertLevel: 4,
+      alertLevelName: '非常に危険',
+      hazardElements: {land: 4, inund: 4, floodMesh: 3},
+      title: '【テスト】危険度分布 熊本県熊本地方',
+      body: '熊本県熊本地方で土砂災害と浸水害の危険度が非常に高くなっています。（配信テスト表示）',
+      region: '熊本県熊本地方',
+      severity: 'high',
+      latitude: 32.8,
+      longitude: 130.7,
+    },
+    'air-quality': {
+      stationName: '熊本',
+      pm25: 68,
+      title: '【テスト】大気質情報 熊本県',
+      body: '熊本県ではPM2.5の濃度が高くなっています。外出時は注意してください。（配信テスト表示）',
+      region: '熊本県',
+      severity: 'low',
+      latitude: 32.8,
+      longitude: 130.7,
+    },
+    'traffic-anomaly': {
+      title: '【テスト】交通異常 九州自動車道',
+      body: '九州自動車道で渋滞と速度低下が続いています。運転に注意してください。（配信テスト表示）',
+      region: '九州自動車道',
+      severity: 'low',
+      latitude: 32.9,
+      longitude: 130.75,
+    },
+    wave: {
+      stationName: '天草',
+      waveHeightM: 3.5,
+      wavePeriodS: 8,
+      waveDirectionJa: '南西',
+      title: '【テスト】波浪注意報 熊本県天草・芦北地方',
+      body: '熊本県天草・芦北地方では高波に注意してください。（配信テスト表示）',
+      region: '熊本県天草・芦北地方',
+      severity: 'low',
+      latitude: 32.4,
+      longitude: 130.2,
+    },
+    'global-alert': {
+      globalAlertLevel: 'Orange',
+      globalEventType: 'EQ',
+      mmi: 7.2,
+      title: '【テスト】海外災害情報 台湾東部で地震',
+      body: '台湾東部で規模の大きな地震がありました。現地当局の発表を確認してください。（配信テスト表示）',
+      region: '台湾東部',
+      severity: 'high',
+      magnitude: 6.4,
+      depthKm: 20,
+      maxIntensity: null,
+      latitude: 23.9,
+      longitude: 121.6,
+    },
+    'tide-info': {
+      title: '【テスト】潮位情報 有明海沿岸',
+      body: '有明海沿岸では満潮時刻前後に潮位が高くなります。浸水に注意してください。（配信テスト表示）',
+      region: '有明海沿岸',
+      severity: 'low',
+      latitude: 32.9,
+      longitude: 130.3,
+    },
+  };
+  const sample = samples[kind];
+  if (!sample) return null;
+  return {
+    title: sample.title ?? `【テスト】${kind}`,
+    body: sample.body ?? null,
+    region: sample.region ?? null,
+    severity: sample.severity ?? 'medium',
+    status: 'active',
+    magnitude: sample.magnitude ?? null,
+    depthKm: sample.depthKm ?? null,
+    latitude: sample.latitude ?? null,
+    longitude: sample.longitude ?? null,
+    maxIntensity: sample.maxIntensity ?? null,
+    tsunamiStatus: sample.tsunamiStatus ?? null,
+    households: sample.households ?? null,
+    previousHouseholds: sample.previousHouseholds ?? null,
+    companyName: sample.companyName ?? null,
+    municipality: sample.municipality ?? null,
+    // 🧪 構造化フィールド（phenomena等）もそのまま渡す。
+    ...sample,
+    id: `demo-${kind}`,
+    kind,
+    occurredAt: nowIso,
+    source: null,
+  };
 }
 
 const MAP_W = 1000;
@@ -306,12 +727,31 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
   const [guideIndex, setGuideIndex] = useState(0);
   const [alert, setAlert] = useState<EventDto | null>(null);
   const [cursorIdle, setCursorIdle] = useState(false);
-  const [mapLayer, setMapLayer] = useState<MapLayer>(
-    MAP_LAYERS.includes(params.get('layer') as MapLayer)
-      ? (params.get('layer') as MapLayer)
-      : 'quake',
-  );
-  const [rainTime, setRainTime] = useState<string | null>(null);
+  const [mapLayer, setMapLayer] = useState<MapLayer>(() => {
+    if (MAP_LAYERS.includes(params.get('layer') as MapLayer)) {
+      return params.get('layer') as MapLayer;
+    }
+    // 🧪 demo種別に合う地図層で開く（津波・火山・避難など）。
+    const demoKind = params.get('demo') ?? '';
+    const layerByKind: Record<string, MapLayer> = {
+      tsunami: 'tsunami',
+      typhoon: 'typhoon',
+      volcano: 'volcano',
+      river: 'river',
+      flood: 'river',
+      dam: 'river',
+      evacuation: 'evacuation',
+      'power-outage': 'outage',
+      'road-closure': 'transport',
+      'traffic-anomaly': 'transport',
+      'telecom-outage': 'transport',
+      'global-alert': 'world',
+    };
+    return layerByKind[demoKind] ?? 'quake';
+  });
+  const [rainFrames, setRainFrames] = useState<NowcastFrame[]>([]);
+  const [rainFrameIndex, setRainFrameIndex] = useState(0);
+  const [rainFailed, setRainFailed] = useState(false);
   const [weatherChart, setWeatherChart] = useState<string | null>(null);
   const [weatherChartTime, setWeatherChartTime] = useState<string | null>(null);
   const seenAlertIds = useRef<Set<string> | null>(null);
@@ -609,18 +1049,45 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
     () => new Map(prefectures.map(p => [p.name, p.label])),
     [prefectures],
   );
+  /* 🌋 緊急地震速報は発生直後だけ全画面級に目立たせる。
+     3分を過ぎたら通常画面へ戻す。
+   */
+  const eew = useMemo(
+    () =>
+      allEvents.find(
+        e =>
+          e.kind === 'eew' &&
+          e.eewState !== 'cancelled' &&
+          e.status === 'active' &&
+          e.occurredAt !== null &&
+          now.getTime() - Date.parse(e.occurredAt) < 180_000,
+      ) ?? null,
+    [allEvents, now],
+  );
   const range = useMemo(
     () =>
       mapLayer === 'world'
         ? {minLon: -180, maxLon: 180, minLat: -60, maxLat: 75}
-        : nationwide ||
-            // 🌋 地震ライブ形式は平常時全国表示。速報中だけ寄る。
-            (liveLayout && !alert && !telop)
-          ? liveLayout
-            ? {minLon: 128.5, maxLon: 150.5, minLat: 30.0, maxLat: 47.0}
-            : JAPAN_RANGE
-          : fitRange(focus, prefLabels),
-    [mapLayer, nationwide, focus, prefLabels, liveLayout, alert, telop],
+        : eew
+          ? fitRange(eew, prefLabels)
+          : nationwide ||
+              // 🌋 地震ライブ形式は平常時全国表示。速報中だけ寄る。
+              (liveLayout && !alert && !telop && !demo)
+            ? liveLayout
+              ? {minLon: 128.5, maxLon: 150.5, minLat: 30.0, maxLat: 47.0}
+              : JAPAN_RANGE
+            : fitRange(demo ?? alert ?? focus, prefLabels),
+    [
+      mapLayer,
+      nationwide,
+      focus,
+      prefLabels,
+      liveLayout,
+      alert,
+      telop,
+      eew,
+      demo,
+    ],
   );
   /*
    * 🌦️ 雨雲レーダー層のときだけ、気象庁ナウキャストの
@@ -668,13 +1135,25 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
     let cancelled = false;
     const load = async () => {
       try {
-        const res = await fetch(
-          'https://www.jma.go.jp/bosai/jmatile/data/nowc/targetTimes_N1.json',
-        );
-        const list = (await res.json()) as {basetime: string}[];
-        if (!cancelled && list[0]) setRainTime(list[0].basetime);
+        // 🌦️ N1は実況、N2は+5〜+60分の予報（2026-12-23実地確認）。
+        // 予報だけ失敗した場合は観測のみで表示し、捏造しない。
+        const getJson = async (name: string): Promise<unknown> => {
+          const res = await fetch(
+            `https://www.jma.go.jp/bosai/jmatile/data/nowc/${name}`,
+          );
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          return res.json() as Promise<unknown>;
+        };
+        const [observed, forecast] = await Promise.all([
+          getJson('targetTimes_N1.json'),
+          getJson('targetTimes_N2.json').catch(() => null),
+        ]);
+        if (cancelled) return;
+        const frames = nowcastFrames(observed, forecast);
+        setRainFrames(frames);
+        setRainFailed(frames.length === 0);
       } catch {
-        /* 🌦️ 取得できなければ雨雲なしで表示を続ける。 */
+        if (!cancelled) setRainFailed(true);
       }
     };
     void load();
@@ -684,11 +1163,28 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
       clearInterval(timer);
     };
   }, [mapLayer]);
-  const intensityByPref = useMemo(() => prefIntensity(mapQuake), [mapQuake]);
+  /* 🌦️ 雨雲フレームは観測→予測の順に自動巡回する。 */
+  useEffect(() => {
+    if (mapLayer !== 'rain' || rainFrames.length < 2) return;
+    const timer = setInterval(
+      () => setRainFrameIndex(v => (v + 1) % rainFrames.length),
+      2_500,
+    );
+    return () => clearInterval(timer);
+  }, [mapLayer, rainFrames.length]);
+  const rainFrame =
+    rainFrames.length > 0
+      ? rainFrames[rainFrameIndex % rainFrames.length]!
+      : null;
+  const intensityByPref = useMemo(
+    () => (eew ? eewPrefIntensity(eew) : prefIntensity(mapQuake)),
+    [eew, mapQuake],
+  );
+  const warnPrefSet = useMemo(() => new Set(eew?.warnAreas ?? []), [eew]);
   const outages = useMemo(() => outageByPref(allEvents), [allEvents]);
   const layerPrefs = useMemo(
     () =>
-      mapLayer === 'evacuation' || mapLayer === 'tsunami'
+      LAYER_KINDS[mapLayer]
         ? prefEventCounts(allEvents, LAYER_KINDS[mapLayer] ?? [])
         : new Map<string, number>(),
     [allEvents, mapLayer],
@@ -741,21 +1237,6 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
     );
     return (recent.length ? recent : allEvents).slice(0, 24);
   }, [allEvents, now]);
-  /* 🌋 緊急地震速報は発生直後だけ全画面級に目立たせる。
-     3分を過ぎたら通常画面へ戻す。
-   */
-  const eew = useMemo(
-    () =>
-      allEvents.find(
-        e =>
-          e.kind === 'eew' &&
-          e.eewState !== 'cancelled' &&
-          e.status === 'active' &&
-          e.occurredAt !== null &&
-          now.getTime() - Date.parse(e.occurredAt) < 180_000,
-      ) ?? null,
-    [allEvents, now],
-  );
   const markers = useMemo(
     () =>
       allEvents.filter(
@@ -916,11 +1397,31 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
   };
   openPipRef.current = openPip;
 
+  // 🖥️ 参照デザインの右パネル優先順位: EEW ＞ 雨雲 ＞
+  // demo／新着警報／高重要度の焦点（全34種別）＞ 地震情報。
+  // live形式では情報パネル自動切替（右サイド）を出さないため、
+  // 衝突せずこのパネルが主表示になる。
+  const refEvent =
+    liveLayout && !eew && mapLayer !== 'rain'
+      ? demo && demo.kind !== 'quake' && demo.kind !== 'eew'
+        ? demo
+        : alert && alert.kind !== 'quake' && alert.kind !== 'eew'
+          ? alert
+          : focus &&
+              focus.kind !== 'quake' &&
+              focus.kind !== 'eew' &&
+              severityRankOf(focus.severity) >= 3
+            ? focus
+            : null
+      : null;
+  const showIntensity = !refEvent || refEvent.kind === 'tsunami';
+  const epicenterEvent =
+    eew ?? (refEvent && refEvent.kind !== 'tsunami' ? null : mapQuake);
   const epicenter =
-    mapQuake &&
-    typeof mapQuake.latitude === 'number' &&
-    typeof mapQuake.longitude === 'number'
-      ? project(mapQuake.longitude, mapQuake.latitude)
+    epicenterEvent &&
+    typeof epicenterEvent.latitude === 'number' &&
+    typeof epicenterEvent.longitude === 'number'
+      ? project(epicenterEvent.longitude, epicenterEvent.latitude)
       : null;
   const miniEpicenter =
     latestQuake &&
@@ -928,6 +1429,41 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
     typeof latestQuake.longitude === 'number'
       ? miniProject(latestQuake.longitude, latestQuake.latitude)
       : null;
+  const refQuake =
+    liveLayout && !eew && !refEvent && mapLayer !== 'rain' ? mapQuake : null;
+
+  // 🌋 震源に近い県バッジの退避位置。周囲8方向の候補から、
+  // 他の震度バッジ位置と最も離れるものを選ぶ（熊本バッジが
+  // 宮崎バッジへ寄って重なるのを防ぐ）。
+  const badgePoint = (base: {x: number; y: number}, pref: string) => {
+    if (!epicenter) return base;
+    const dist = Math.hypot(base.x - epicenter.x, base.y - epicenter.y);
+    if (dist >= 84) return base;
+    const others = [...intensityByPref.keys()]
+      .filter(name => name !== pref)
+      .map(name => prefLabels.get(name))
+      .filter((label): label is [number, number] => Boolean(label))
+      .map(label => project(label[0], label[1]));
+    let best = base;
+    let bestScore = -1;
+    for (let i = 0; i < 8; i++) {
+      const angle = (Math.PI / 4) * i + Math.PI / 8;
+      const cand = {
+        x: epicenter.x + Math.cos(angle) * 88,
+        y: epicenter.y + Math.sin(angle) * 88,
+      };
+      const score = others.length
+        ? Math.min(...others.map(o => Math.hypot(cand.x - o.x, cand.y - o.y)))
+        : 999;
+      // 💡 同点なら西〜南西（海側）を優先する。
+      const bonus = cand.x < epicenter.x ? 6 : 0;
+      if (score + bonus > bestScore) {
+        bestScore = score + bonus;
+        best = cand;
+      }
+    }
+    return best;
+  };
   const weekday = '日月火水木金土'[now.getDay()];
   const clock = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}/${String(now.getDate()).padStart(2, '0')}(${weekday}) ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
 
@@ -993,44 +1529,84 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
               </span>
             </div>
             <ol className="display-live-quakes">
-              {quakes.slice(0, 14).map(q => (
-                <li key={q.id}>
+              {(mapLayer === 'rain' || refEvent
+                ? ticker
+                    .filter(e => e.kind !== 'global-alert')
+                    .slice(0, 12)
+                    .map(e => ({event: e, quake: null as EventDto | null}))
+                : quakes
+                    .slice(0, 12)
+                    .map(q => ({event: q, quake: q as EventDto | null}))
+              ).map(({event: e, quake: q}) => (
+                <li key={e.id}>
                   <span className="display-live-quake-time">
-                    {displayDateTime(q.occurredAt).slice(5)}
-                  </span>
-                  <span className="display-live-quake-region">
-                    {q.region ?? q.title}
+                    {displayDateTime(e.occurredAt).slice(5)}
                   </span>
                   <span
-                    className="display-live-quake-scale"
-                    style={{
-                      background:
-                        INTENSITY_COLORS[intensityKey(q.maxIntensity) ?? '1'],
-                    }}
+                    className="display-live-quake-region"
+                    style={{color: kindColor(e.kind)}}
+                    title={e.title}
                   >
-                    {q.maxIntensity ?? '-'}
+                    {q ? (q.region ?? q.title) : (e.region ?? e.title)}
                   </span>
-                  <span>{(magnitudeText(q) ?? '').replace(/・.*$/, '')}</span>
+                  {q ? (
+                    <span
+                      className="display-live-quake-scale"
+                      style={{
+                        background:
+                          INTENSITY_COLORS[intensityKey(q.maxIntensity) ?? '1'],
+                        color:
+                          INTENSITY_TEXT_COLORS[
+                            intensityKey(q.maxIntensity) ?? '1'
+                          ],
+                      }}
+                    >
+                      {q.maxIntensity ?? '-'}
+                    </span>
+                  ) : (
+                    <span
+                      className="display-live-kind"
+                      style={{
+                        gridColumn: 'span 2',
+                        color: kindColor(e.kind),
+                        borderColor: kindGroup(e.kind).accent,
+                      }}
+                    >
+                      {KIND_LABEL[e.kind] ?? e.kind}
+                    </span>
+                  )}
+                  <span>
+                    {q ? (magnitudeText(q) ?? '').replace(/・.*$/, '') : ''}
+                  </span>
                 </li>
               ))}
             </ol>
-            <div className="display-live-note">
-              本日 地震{todayQuakes.length}件
-              {todayMax ? `・最大震度${todayMax}` : ''}
-              <br />
-              地図: Natural Earth／天気図: 気象庁
+            <div className="display-live-logo">
+              <strong>ATLAS</strong>
+              <span>総合防災ライブ / DISASTER LIVE</span>
+              <small>
+                本日 地震{todayQuakes.length}件
+                {todayMax ? `・最大震度${todayMax}` : ''}
+              </small>
+              <small className="display-live-credit">
+                地図: Natural Earth・気象庁
+              </small>
             </div>
           </aside>
         )}
         <section className="display-map" aria-label="震度分布図">
-          {liveLayout && weatherChart && (
-            <img
-              className="display-weather-chart"
-              src={weatherChart}
-              alt=""
-              aria-hidden
-            />
-          )}
+          {liveLayout &&
+            !eew &&
+            mapLayer !== 'rain' &&
+            (!refEvent || kindGroup(refEvent.kind).group === '気象系') &&
+            weatherChart && (
+              <img
+                className="display-weather-chart"
+                src={weatherChart}
+                alt=""
+                aria-hidden
+              />
+            )}
           <svg
             viewBox={`0 0 ${MAP_W} ${MAP_H}`}
             preserveAspectRatio="xMidYMid meet"
@@ -1045,8 +1621,8 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
                       return `${pt.x},${pt.y}`;
                     })
                     .join(' ')}
-                  fill="#33413a"
-                  stroke="#d7e3ee"
+                  fill={liveLayout ? '#2b2b2e' : '#33413a'}
+                  stroke={liveLayout ? '#8a8a8a' : '#d7e3ee'}
                   strokeWidth={1}
                 />
               ))}
@@ -1054,24 +1630,54 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
               const scale = intensityByPref.get(p.name);
               const outage = outages.get(p.name);
               const layerCount = layerPrefs.get(p.name);
+              // 🌋 EEW塗りは予想震度色（5弱以上は警報の赤）。
+              // 警報対象県は赤い太枠で区別し、バッジ色と食い違わせない。
               const fill =
-                mapLayer === 'outage' && outage
-                  ? outageColor(outage.households)
-                  : layerCount
-                    ? mapLayer === 'tsunami'
-                      ? '#5b9bd5'
-                      : '#e5484d'
-                    : scale
-                      ? INTENSITY_COLORS[scale]
-                      : '#33413a';
+                eew && scale
+                  ? (eewFillColor(scale) ?? '#2b2b2e')
+                  : eew && warnPrefSet.has(p.name)
+                    ? '#E00000'
+                    : mapLayer === 'outage' && outage
+                      ? outageColor(outage.households)
+                      : layerCount &&
+                          (mapLayer === 'tsunami' ||
+                            mapLayer === 'evacuation' ||
+                            mapLayer === 'river')
+                        ? mapLayer === 'evacuation' && layerCount > 1
+                          ? '#E00000'
+                          : LAYER_COLOR[mapLayer]
+                        : scale && showIntensity
+                          ? INTENSITY_COLORS[scale]
+                          : liveLayout
+                            ? '#2b2b2e'
+                            : '#33413a';
               return (
                 <path
                   key={p.name}
                   d={pathOf(p.rings, project)}
                   fill={fill}
-                  fillOpacity={scale || outage ? 0.92 : 1}
-                  stroke="#d7e3ee"
-                  strokeWidth={scale || outage ? 1.6 : 1}
+                  fillOpacity={
+                    (scale && showIntensity) ||
+                    outage ||
+                    layerCount ||
+                    warnPrefSet.has(p.name)
+                      ? 0.92
+                      : 1
+                  }
+                  stroke={
+                    eew && warnPrefSet.has(p.name)
+                      ? '#ff2a2a'
+                      : liveLayout
+                        ? '#8a8a8a'
+                        : '#d7e3ee'
+                  }
+                  strokeWidth={
+                    eew && warnPrefSet.has(p.name)
+                      ? 3.2
+                      : scale || outage
+                        ? 1.6
+                        : 1
+                  }
                 >
                   <title>
                     {p.name}
@@ -1083,9 +1689,54 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
                 </path>
               );
             })}
-            {(eew ?? (mapLayer === 'alert' ? mapQuake : null)) &&
+            {eew &&
+              typeof eew.latitude === 'number' &&
+              typeof eew.longitude === 'number' &&
               (() => {
-                const src = eew ?? mapQuake!;
+                // 🌋 P波（青）・S波（ピンク）円。半径はwaveRadiiKmの
+                // 概算（P6.0km/s・S3.5km/s、深さ補正あり）を
+                // 緯度1度≒111kmで度へ換算する。
+                const c = project(eew.longitude, eew.latitude);
+                const elapsedSec = eew.occurredAt
+                  ? Math.max(
+                      0,
+                      (now.getTime() - Date.parse(eew.occurredAt)) / 1000,
+                    )
+                  : 0;
+                const {pKm, sKm} = waveRadiiKm(elapsedSec, eew.depthKm);
+                const pxPerDeg =
+                  MAP_W / Math.max(1, range.maxLon - range.minLon);
+                const pxPerKm = pxPerDeg / 111;
+                return (
+                  <g aria-label="P波・S波の到達範囲（概算）">
+                    <circle
+                      cx={c.x}
+                      cy={c.y}
+                      r={pKm * pxPerKm}
+                      fill="none"
+                      stroke="#4da3ff"
+                      strokeWidth={3}
+                      strokeOpacity={0.9}
+                    >
+                      <title>P波到達範囲（概算）</title>
+                    </circle>
+                    <circle
+                      cx={c.x}
+                      cy={c.y}
+                      r={sKm * pxPerKm}
+                      fill="none"
+                      stroke="#ff9a9a"
+                      strokeWidth={3}
+                      strokeOpacity={0.95}
+                    >
+                      <title>S波到達範囲（概算）</title>
+                    </circle>
+                  </g>
+                );
+              })()}
+            {(!eew && mapLayer === 'alert' ? mapQuake : null) &&
+              (() => {
+                const src = mapQuake!;
                 if (
                   typeof src.latitude !== 'number' ||
                   typeof src.longitude !== 'number'
@@ -1118,7 +1769,7 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
                 );
               })()}
             {mapLayer === 'rain' &&
-              rainTime &&
+              rainFrame &&
               (() => {
                 /*
                  * 🌦️ 気象庁ナウキャスト雨雲タイル（z=6）を
@@ -1157,7 +1808,7 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
                     tiles.push(
                       <image
                         key={`${x}-${y}`}
-                        href={`https://www.jma.go.jp/bosai/jmatile/data/nowc/${rainTime}/none/${rainTime}/surf/hrpns/${z}/${x}/${y}.png`}
+                        href={`https://www.jma.go.jp/bosai/jmatile/data/nowc/${rainFrame.basetime}/none/${rainFrame.validtime}/surf/hrpns/${z}/${x}/${y}.png`}
                         x={nw.x}
                         y={nw.y}
                         width={se.x - nw.x}
@@ -1185,8 +1836,10 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
                       cx={pt.x}
                       cy={pt.y}
                       r={26}
-                      fill="#e5484d"
-                      fillOpacity={0.14}
+                      fill={
+                        INTENSITY_COLORS[intensityKey(q.maxIntensity) ?? '5-']
+                      }
+                      fillOpacity={0.18}
                     >
                       <title>{q.title}</title>
                     </circle>
@@ -1207,7 +1860,7 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
                           : 10
                     }
                     fill="none"
-                    stroke="#ffd966"
+                    stroke={kindColor(e.kind)}
                     strokeWidth={2.5}
                     strokeDasharray={mapLayer === 'typhoon' ? '7 5' : undefined}
                   />
@@ -1215,13 +1868,14 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
                     cx={pt.x}
                     cy={pt.y}
                     r={mapLayer === 'world' ? 3 : 5}
-                    fill="#ffd966"
+                    fill={kindColor(e.kind)}
                   />
                   <title>{e.title}</title>
                 </g>
               );
             })}
             {mapLayer !== 'world' &&
+              !(liveLayout && (eew || refQuake || refEvent)) &&
               quakes
                 .filter(
                   q =>
@@ -1255,16 +1909,21 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
                   );
                 })}
             {mapLayer !== 'world' &&
+              !(liveLayout && (eew || refQuake || refEvent)) &&
               markers.map(e => {
                 const p = project(e.longitude!, e.latitude!);
-                const isFocus = focus?.id === e.id;
+                const isFocus = focus?.id === e.id || refEvent?.id === e.id;
                 return (
                   <circle
                     key={e.id}
                     cx={p.x}
                     cy={p.y}
                     r={isFocus ? 10 : 6}
-                    fill={SEVERITY_COLOR[e.severity] ?? '#4da3ff'}
+                    fill={
+                      liveLayout
+                        ? kindColor(e.kind)
+                        : (SEVERITY_COLOR[e.severity] ?? '#4da3ff')
+                    }
                     fillOpacity={0.85}
                     stroke="#ffffff"
                     strokeWidth={isFocus ? 3 : 1.4}
@@ -1274,10 +1933,12 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
                 );
               })}
             {mapLayer !== 'world' &&
+              showIntensity &&
               [...intensityByPref.entries()].map(([pref, scale]) => {
                 const label = prefLabels.get(pref);
                 if (!label) return null;
-                const p = project(label[0], label[1]);
+                const base = project(label[0], label[1]);
+                const p = badgePoint(base, pref);
                 return (
                   <g key={pref} className="display-shindo-badge">
                     <rect
@@ -1285,9 +1946,17 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
                       y={p.y - 17}
                       width={INTENSITY_LABELS[scale]!.length > 1 ? 52 : 34}
                       height={34}
-                      rx={5}
+                      rx={7}
+                      fill={INTENSITY_COLORS[scale]}
+                      stroke="#0a0a0c"
+                      strokeWidth={1.4}
                     />
-                    <text x={p.x} y={p.y + 8} textAnchor="middle">
+                    <text
+                      x={p.x}
+                      y={p.y + 8}
+                      textAnchor="middle"
+                      fill={INTENSITY_TEXT_COLORS[scale]}
+                    >
                       {INTENSITY_LABELS[scale]}
                     </text>
                   </g>
@@ -1295,10 +1964,18 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
               })}
             {range.maxLon - range.minLon < 13 &&
               prefPaths.map(pref => {
-                const pt = project(pref.label[0], pref.label[1]);
-                if (pt.x < 0 || pt.x > MAP_W || pt.y < 0 || pt.y > MAP_H) {
+                const base = project(pref.label[0], pref.label[1]);
+                if (
+                  base.x < 0 ||
+                  base.x > MAP_W ||
+                  base.y < 0 ||
+                  base.y > MAP_H
+                ) {
                   return null;
                 }
+                const pt = intensityByPref.has(pref.name)
+                  ? badgePoint(base, pref.name)
+                  : base;
                 return (
                   <text
                     key={`name-${pref.name}`}
@@ -1325,9 +2002,8 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
                   cy={epicenter.y}
                   r={18}
                 />
-                <path
-                  d={`M${epicenter.x - 16},${epicenter.y - 16} L${epicenter.x + 16},${epicenter.y + 16} M${epicenter.x + 16},${epicenter.y - 16} L${epicenter.x - 16},${epicenter.y + 16}`}
-                />
+                {/* 🧪 テスト表示でも震源は赤×のみ（青輪は重なるため出さない）。 */}
+                <EpicenterMark x={epicenter.x} y={epicenter.y} size={17} />
               </g>
             )}
           </svg>
@@ -1343,12 +2019,7 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
           <div className="display-legend" aria-label="地図凡例">
             {mapLayer === 'outage' ? (
               <>
-                {[
-                  ['#ffd966', '100軒未満'],
-                  ['#ed7d31', '100軒〜'],
-                  ['#e5484d', '1,000軒〜'],
-                  ['#c00000', '10,000軒〜'],
-                ].map(([color, label]) => (
+                {OUTAGE_LEGEND.map(({color, label}) => (
                   <span key={label}>
                     <i style={{background: color}} />
                     {label}
@@ -1360,42 +2031,388 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
               </>
             ) : (
               <>
-                {(mapLayer === 'quake' || mapLayer === 'alert') &&
+                {eew ? (
+                  <>
+                    {(['1', '2', '3', '4'] as const).map(scale => (
+                      <span key={scale}>
+                        <i style={{background: eewFillColor(scale) ?? ''}} />
+                        {scale}
+                      </span>
+                    ))}
+                    <span>
+                      <i style={{background: '#E00000'}} />
+                      警報
+                    </span>
+                  </>
+                ) : (
+                  mapLayer === 'quake' &&
+                  showIntensity &&
                   INTENSITY_ORDER.map(scale => (
                     <span key={scale}>
                       <i style={{background: INTENSITY_COLORS[scale]}} />
                       {INTENSITY_LABELS[scale]}
                     </span>
+                  ))
+                )}
+                {!eew &&
+                  LAYER_LEGEND[mapLayer].map(({color, label}) => (
+                    <span key={label}>
+                      <i style={{background: color}} />
+                      {label}
+                    </span>
                   ))}
+                {refEvent && LAYER_LEGEND[mapLayer].length === 0 && (
+                  <span>
+                    <i style={{background: kindColor(refEvent.kind)}} />
+                    {KIND_LABEL[refEvent.kind] ?? refEvent.kind}
+                  </span>
+                )}
                 <span className="display-legend-note">
-                  {mapLayer === 'quake'
-                    ? '震度'
-                    : `${MAP_LAYER_LABEL[mapLayer]}${
-                        layerEvents.length
-                          ? ` ${layerEvents.length}件`
-                          : layerPrefs.size
-                            ? ` ${layerPrefs.size}都道府県`
-                            : ''
-                      }`}
+                  {eew
+                    ? '予想震度'
+                    : mapLayer === 'quake'
+                      ? showIntensity
+                        ? '震度'
+                        : refEvent
+                          ? ''
+                          : '震度'
+                      : `${MAP_LAYER_LABEL[mapLayer]}${
+                          layerEvents.length
+                            ? ` ${layerEvents.length}件`
+                            : layerPrefs.size
+                              ? ` ${layerPrefs.size}都道府県`
+                              : ''
+                        }`}
                 </span>
               </>
             )}
           </div>
           <div className="display-map-note">
             地図データ: Natural Earth
-            {mapLayer === 'quake' && mapQuake
-              ? ` / ${mapQuake.region ?? mapQuake.title}の震度分布`
-              : mapLayer !== 'quake'
-                ? ` / ${MAP_LAYER_LABEL[mapLayer]}`
-                : ''}
+            {eew
+              ? ' / 緊急地震速報の予想震度分布'
+              : refEvent
+                ? ` / ${refTitle(refEvent)}`
+                : mapLayer === 'quake' && mapQuake
+                  ? ` / ${mapQuake.region ?? mapQuake.title}の震度分布`
+                  : mapLayer !== 'quake'
+                    ? ` / ${MAP_LAYER_LABEL[mapLayer]}`
+                    : ''}
           </div>
-          {focus && focus.kind !== 'quake' && (
+          {focus && focus.kind !== 'quake' && !liveLayout && (
             <div className="display-focus">
               <span className="display-focus-kind">
                 {KIND_LABEL[focus.kind] ?? focus.kind}
               </span>
               <span>{focus.title}</span>
             </div>
+          )}
+          {liveLayout && eew && (
+            <>
+              <div className="display-ref-title">
+                <strong>
+                  緊急地震速報（
+                  {eew.eewState === 'warning' ? '警報' : '予報'}）
+                </strong>
+                <span>
+                  {demo
+                    ? 'テスト表示（熊本サンプル）'
+                    : `${displayDateTime(eew.updatedAt ?? eew.occurredAt)} 更新`}
+                </span>
+              </div>
+              <aside
+                className="display-ref-panel eew"
+                aria-label="緊急地震速報"
+              >
+                <div className="display-ref-serial">
+                  {typeof eew.eewSerial === 'number'
+                    ? `第${eew.eewSerial}報`
+                    : '報数不明'}
+                </div>
+                <div className="display-ref-row">
+                  <span>
+                    震源地 <small>Epicenter</small>
+                  </span>
+                  <strong className="display-ref-region">
+                    {eew.region ?? '-'}
+                  </strong>
+                </div>
+                <div className="display-ref-row">
+                  <span>
+                    予想最大震度 <small>Max Intensity</small>
+                  </span>
+                  <strong>{eew.maxIntensity ?? '-'}</strong>
+                </div>
+                <div className="display-ref-row">
+                  <span>
+                    規模 <small>Magnitude</small>
+                  </span>
+                  <strong>
+                    {typeof eew.magnitude === 'number'
+                      ? eew.magnitude.toFixed(1)
+                      : '-'}
+                  </strong>
+                </div>
+                <div className="display-ref-row">
+                  <span>
+                    深さ <small>Depth</small>
+                  </span>
+                  <strong>
+                    {typeof eew.depthKm === 'number'
+                      ? `${Math.round(eew.depthKm)}`
+                      : '-'}
+                    {typeof eew.depthKm === 'number' && <small>km</small>}
+                  </strong>
+                </div>
+                {(() => {
+                  const lg = Math.max(
+                    0,
+                    ...(eew.areaScales ?? []).map(a => a.lgTo ?? 0),
+                  );
+                  return lg > 0 ? (
+                    <div className="display-ref-row">
+                      <span>
+                        長周期地震動階級 <small>Long Period</small>
+                      </span>
+                      <strong className="display-ref-icon-row">
+                        <LongPeriodIcon level={lg} size={44} />
+                      </strong>
+                    </div>
+                  ) : null;
+                })()}
+                <div className="display-ref-note">
+                  強い揺れに警戒してください。数値は推定値です。
+                  {eew.occurredAt
+                    ? `（${elapsedText(eew.occurredAt, now.getTime())}）`
+                    : ''}
+                </div>
+              </aside>
+              <div className="display-ref-banner eew" role="alert">
+                <span>次の地域では強い揺れに警戒</span>
+                <strong>
+                  {(eew.warnAreas ?? [])
+                    .map(name => name.replace(/(県|府|都)$/, ''))
+                    .join('　') || '警報対象地域を確認してください'}
+                </strong>
+              </div>
+            </>
+          )}
+          {refQuake && (
+            <>
+              <div className="display-ref-title">
+                <strong>震源・震度情報</strong>
+                <span>
+                  {demo
+                    ? 'テスト表示'
+                    : `${displayDateTime(refQuake.updatedAt ?? refQuake.occurredAt)} 更新`}
+                </span>
+              </div>
+              <aside
+                className="display-ref-panel quake"
+                aria-label="震源・震度情報"
+              >
+                <div className="display-ref-row">
+                  <span>
+                    最大震度 <small>Max Intensity</small>
+                  </span>
+                  <strong>{refQuake.maxIntensity ?? '-'}</strong>
+                </div>
+                <div className="display-ref-row">
+                  <span>
+                    規模 <small>Magnitude</small>
+                  </span>
+                  <strong>
+                    {typeof refQuake.magnitude === 'number'
+                      ? refQuake.magnitude.toFixed(1)
+                      : '-'}
+                  </strong>
+                </div>
+                <div className="display-ref-row">
+                  <span>
+                    発生時刻 <small>Date</small>
+                  </span>
+                  <strong className="display-ref-time">
+                    {displayDateTime(refQuake.occurredAt).slice(5)}
+                  </strong>
+                </div>
+                <div className="display-ref-row">
+                  <span>
+                    震源地 <small>Epicenter</small>
+                  </span>
+                  <strong className="display-ref-region">
+                    {refQuake.region ?? '-'}
+                  </strong>
+                </div>
+                <div className="display-ref-row">
+                  <span>
+                    深さ <small>Depth</small>
+                  </span>
+                  <strong>
+                    {typeof refQuake.depthKm === 'number'
+                      ? `${Math.round(refQuake.depthKm)}`
+                      : '-'}
+                    {typeof refQuake.depthKm === 'number' && <small>km</small>}
+                  </strong>
+                </div>
+                <div className="display-ref-row">
+                  <span>
+                    津波 <small>Tsunami</small>
+                  </span>
+                  <strong className="display-ref-tsunami">
+                    {refQuake.tsunamiStatus === 'none'
+                      ? '心配なし'
+                      : refQuake.tsunamiStatus
+                        ? (labelOf(TSUNAMI_LABEL, refQuake.tsunamiStatus) ??
+                          '-')
+                        : '-'}
+                  </strong>
+                </div>
+              </aside>
+              <div className="display-ref-banner quake">
+                <strong>{quakeBannerText(refQuake)}</strong>
+              </div>
+            </>
+          )}
+          {refEvent && (
+            <>
+              <div className="display-ref-title">
+                <strong>{refTitle(refEvent)}</strong>
+                <span>
+                  {demo
+                    ? 'テスト表示'
+                    : `${displayDateTime(refEvent.updatedAt ?? refEvent.occurredAt)} 更新`}
+                </span>
+              </div>
+              <aside
+                className="display-ref-panel generic"
+                aria-label={refTitle(refEvent)}
+                style={
+                  {
+                    '--ref-accent': kindGroup(refEvent.kind).accent,
+                  } as CSSProperties
+                }
+              >
+                <div
+                  className="display-ref-serial"
+                  style={{color: kindColor(refEvent.kind)}}
+                >
+                  {kindGroup(refEvent.kind).group}・
+                  {KIND_LABEL[refEvent.kind] ?? refEvent.kind}
+                </div>
+                {refPanelRows(refEvent).map(row => (
+                  <div
+                    key={`${row.label}-${row.en}`}
+                    className="display-ref-row"
+                  >
+                    <span>
+                      {row.label} <small>{row.en}</small>
+                    </span>
+                    <strong
+                      className={
+                        row.size === 'region'
+                          ? 'display-ref-region'
+                          : row.size === 'time'
+                            ? 'display-ref-time'
+                            : row.size === 'medium'
+                              ? 'display-ref-medium'
+                              : undefined
+                      }
+                    >
+                      {refEvent.kind === 'volcano' &&
+                      row.label === '噴火警戒レベル' ? (
+                        <VolcanoPill level={Number(row.value)} />
+                      ) : (
+                        <>
+                          {row.value}
+                          {row.unit && <small>{row.unit}</small>}
+                        </>
+                      )}
+                    </strong>
+                  </div>
+                ))}
+                <div className="display-ref-note">
+                  数値・対象は公式発表を確認してください。
+                </div>
+              </aside>
+              <div
+                className="display-ref-banner generic"
+                role="alert"
+                style={
+                  {
+                    '--ref-accent': kindGroup(refEvent.kind).accent,
+                  } as CSSProperties
+                }
+              >
+                <span>{refBanner(refEvent).head}</span>
+                <strong>{refBanner(refEvent).main}</strong>
+              </div>
+            </>
+          )}
+          {liveLayout && mapLayer === 'rain' && (
+            <>
+              <div className="display-ref-title">
+                <strong>高解像度降水ナウキャスト</strong>
+                <span>
+                  {now.getFullYear()}年{now.getMonth() + 1}月{now.getDate()}日{' '}
+                  {String(now.getHours()).padStart(2, '0')}:
+                  {String(now.getMinutes()).padStart(2, '0')} 現在
+                </span>
+                {rainFrame && (
+                  <span className="display-ref-chip">
+                    {nowcastTimeLabel(rainFrame.validtime)}{' '}
+                    {rainFrame.offsetMin === 0 ? '観測' : '予測'}
+                  </span>
+                )}
+              </div>
+              <aside
+                className="display-ref-panel rain"
+                aria-label="降水ナウキャスト"
+              >
+                <div className="display-ref-panel-head">
+                  <small>最新情報</small>
+                  <strong>高解像度降水ナウキャスト</strong>
+                </div>
+                {rainFailed || rainFrames.length === 0 ? (
+                  <div className="display-ref-note">
+                    雨雲データを取得できていません。気象庁の発表を確認してください。
+                  </div>
+                ) : (
+                  <ol className="display-rain-frames">
+                    {rainFrames.map(frame => (
+                      <li
+                        key={`${frame.basetime}-${frame.validtime}`}
+                        className={
+                          rainFrame && frame.validtime === rainFrame.validtime
+                            ? 'active'
+                            : ''
+                        }
+                      >
+                        <strong>
+                          {nowcastTimeLabel(frame.validtime)}{' '}
+                          {frame.offsetMin === 0 ? '観測' : '予測'}
+                        </strong>
+                        <span>
+                          {frame.offsetMin === 0
+                            ? '観測（実況）'
+                            : `+${frame.offsetMin}分予測`}
+                        </span>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+                {rainFrames.length > 0 && rainFrames.length < 7 && (
+                  <div className="display-ref-note">
+                    予測フレームは取得できた分だけ表示しています。
+                  </div>
+                )}
+                <div className="display-rain-legend" aria-label="雨量凡例">
+                  <span>0</span>
+                  <i />
+                  <span>80 mm/h</span>
+                </div>
+                <div className="display-ref-note">出典: 気象庁</div>
+              </aside>
+            </>
           )}
         </section>
 
@@ -1514,7 +2531,10 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
                   <li key={g.scale}>
                     <span
                       className="display-point-scale"
-                      style={{background: INTENSITY_COLORS[g.scale]}}
+                      style={{
+                        background: INTENSITY_COLORS[g.scale],
+                        color: INTENSITY_TEXT_COLORS[g.scale],
+                      }}
                     >
                       震度{g.label}
                     </span>
@@ -1557,6 +2577,10 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
                       INTENSITY_COLORS[
                         intensityKey(latestQuake.maxIntensity) ?? '1'
                       ],
+                    color:
+                      INTENSITY_TEXT_COLORS[
+                        intensityKey(latestQuake.maxIntensity) ?? '1'
+                      ],
                   }}
                 >
                   <small>最大震度</small>
@@ -1591,9 +2615,10 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
                     />
                   ))}
                   {miniEpicenter && (
-                    <path
-                      className="display-epicenter-mini"
-                      d={`M${miniEpicenter.x - 26},${miniEpicenter.y - 26} L${miniEpicenter.x + 26},${miniEpicenter.y + 26} M${miniEpicenter.x + 26},${miniEpicenter.y - 26} L${miniEpicenter.x - 26},${miniEpicenter.y + 26}`}
+                    <EpicenterMark
+                      x={miniEpicenter.x}
+                      y={miniEpicenter.y}
+                      size={30}
                     />
                   )}
                 </svg>
@@ -1618,14 +2643,8 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
                     {q.region ?? q.title}
                   </div>
                 </div>
-                <div
-                  className="display-quake-shindo"
-                  style={{
-                    background:
-                      INTENSITY_COLORS[intensityKey(q.maxIntensity) ?? '1'],
-                  }}
-                >
-                  {q.maxIntensity ?? '-'}
+                <div className="display-quake-shindo">
+                  <IntensityIcon value={q.maxIntensity} size={56} />
                 </div>
               </li>
             ))}
@@ -1643,6 +2662,8 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
             ),
         );
         if (!tsunamiEvent?.tsunamiStatus) return null;
+        // 🌊 live形式で参照パネルが出ている間は重複表示しない。
+        if (liveLayout && (refEvent || refQuake || eew)) return null;
         return (
           <div
             className={`display-tsunami tsunami-${tsunamiEvent.tsunamiStatus}`}
@@ -1664,14 +2685,16 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
           // ⚠️ 下部バナー: 後発地震注意情報・南海トラフ臨時情報・
           // 津波警報級を常時表示する（地震ライブ形式）。
           const banner =
-            allEvents.find(
-              e =>
-                e.status === 'active' &&
-                e.kind === 'quake-advisory' &&
-                severityRankOf(e.severity) >= 3,
-            ) ??
-            alerts.find(e => severityRankOf(e.severity) >= 4) ??
-            null;
+            eew || refEvent
+              ? null
+              : (allEvents.find(
+                  e =>
+                    e.status === 'active' &&
+                    e.kind === 'quake-advisory' &&
+                    severityRankOf(e.severity) >= 3,
+                ) ??
+                alerts.find(e => severityRankOf(e.severity) >= 4) ??
+                null);
           if (!banner) return null;
           return (
             <div className="display-live-banner" role="alert">
@@ -1756,7 +2779,7 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
       {note && <div className="display-note">{note}</div>}
       {streamUrl && <div className="display-stream-url">{streamUrl}</div>}
 
-      {eew && (
+      {eew && !liveLayout && (
         <div className="display-eew" role="alert">
           <div className="display-eew-head">緊急地震速報</div>
           <div className="display-eew-title">{eew.title}</div>

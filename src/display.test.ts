@@ -1,8 +1,28 @@
 import {describe, test} from 'node:test';
 import {expect} from 'expect';
+import {KINDS} from './common.ts';
 import type {EventDto} from './common.ts';
 import {
+  INTENSITY_COLORS,
+  INTENSITY_MINI_COLORS,
+  LONG_PERIOD_COLORS,
+  VOLCANO_LEVEL_BG_COLORS,
   alertList,
+  eewFillColor,
+  eewPrefIntensity,
+  intensityKeyFromP2pCode,
+  KIND_GROUPS,
+  LAYER_LEGEND,
+  MAP_LAYERS,
+  kindColor,
+  kindGroup,
+  refBanner,
+  refPanelRows,
+  refTitle,
+  nowcastFrames,
+  nowcastTimeLabel,
+  quakeBannerText,
+  waveRadiiKm,
   dedupeQuakes,
   depthText,
   fitRange,
@@ -308,12 +328,316 @@ describe('outage map helpers', () => {
     ]);
     expect(map.get('千葉県')).toEqual({households: 1500, count: 2});
     expect(map.has('東京都')).toBe(false);
-    expect(outageColor(1500)).toBe('#e5484d');
+    expect(outageColor(50)).toBe('#FFF3B0');
+    expect(outageColor(500)).toBe('#FFD60A');
+    expect(outageColor(1500)).toBe('#FF9500');
+    expect(outageColor(15000)).toBe('#E00000');
   });
   test('kyoshin circles grow with magnitude', () => {
     const small = kyoshinCircles(4, 10);
     const big = kyoshinCircles(7, 10);
     expect(big[0]!.radiusDeg).toBeGreaterThan(small[0]!.radiusDeg);
     expect(big).toHaveLength(4);
+  });
+});
+
+describe('reference design palette and helpers', () => {
+  test('intensity palette matches the reference icons', () => {
+    expect(INTENSITY_COLORS).toEqual({
+      '1': '#406070',
+      '2': '#2070E0',
+      '3': '#00B8B8',
+      '4': '#FFFF60',
+      '5-': '#FFB000',
+      '5+': '#FF8000',
+      '6-': '#E00000',
+      '6+': '#A00000',
+      '7': '#900090',
+    });
+    expect(INTENSITY_MINI_COLORS['7']).toBe('#111111');
+    expect(LONG_PERIOD_COLORS[4]).toBe('#900020');
+    expect(VOLCANO_LEVEL_BG_COLORS[5]).toBe('#6010A0');
+  });
+  test('eew areaScales aggregate to prefecture max intensity', () => {
+    const map = eewPrefIntensity(
+      ev({
+        kind: 'eew',
+        areaScales: [
+          {
+            pref: '熊本県',
+            name: 'a',
+            scale: 45,
+            scaleTo: null,
+            lgFrom: 1,
+            lgTo: 1,
+          },
+          {
+            pref: '熊本県',
+            name: 'b',
+            scale: 70,
+            scaleTo: null,
+            lgFrom: 4,
+            lgTo: 4,
+          },
+          {
+            pref: '福岡県',
+            name: 'c',
+            scale: 99,
+            scaleTo: null,
+            lgFrom: null,
+            lgTo: null,
+          },
+        ],
+      }),
+    );
+    expect(map.get('熊本県')).toBe('7');
+    expect(map.has('福岡県')).toBe(false);
+    expect(intensityKeyFromP2pCode(55)).toBe('6-');
+    expect(intensityKeyFromP2pCode(99)).toBeNull();
+  });
+  test('wave radii grow with elapsed time and respect depth', () => {
+    expect(waveRadiiKm(0, 10)).toEqual({pKm: 0, sKm: 0});
+    const r = waveRadiiKm(60, 10);
+    expect(r.pKm).toBeGreaterThan(r.sKm);
+    expect(r.sKm).toBeGreaterThan(200);
+    expect(waveRadiiKm(10, 100).pKm).toBe(0);
+  });
+  test('kind colors and quake banner text', () => {
+    expect(kindColor('warning')).toBe('#ffd60a');
+    expect(kindColor('volcano')).toBe('#c792ff');
+    expect(kindColor('quake')).toBe('#ffffff');
+    const text = quakeBannerText(
+      ev({
+        region: '熊本県天草・芦北地方',
+        magnitude: 2.5,
+        depthKm: 10,
+        maxIntensity: '1',
+        occurredAt: '2026-12-17T01:01:00+09:00',
+      }),
+    );
+    expect(text).toContain('熊本県天草・芦北地方を震源とする地震がありました');
+    expect(text).toContain('地震の規模はM2.5');
+  });
+  test('nowcast frames pick observation and +10min forecast steps', () => {
+    const observed = [
+      {basetime: '20261223050000', validtime: '20261223050000'},
+      {basetime: '20261223045500', validtime: '20261223045500'},
+    ];
+    const forecast = [5, 10, 20, 30, 40, 50, 60].map(min => ({
+      basetime: '20261223050000',
+      validtime: `2026122305${String(min).padStart(2, '0')}00`.replace(
+        '056000',
+        '060000',
+      ),
+    }));
+    const frames = nowcastFrames(observed, forecast);
+    expect(frames.map(f => f.offsetMin)).toEqual([0, 10, 20, 30, 40, 50, 60]);
+    expect(nowcastTimeLabel('20261223050000')).toBe('14:00');
+    expect(nowcastFrames(observed, null)).toHaveLength(1);
+    expect(nowcastFrames(null, forecast)).toEqual([]);
+  });
+  test('outage households field wins over body text', () => {
+    const map = outageByPref([
+      ev({
+        kind: 'power-outage',
+        status: 'active',
+        region: '京都府舞鶴市',
+        title: '停電情報',
+        body: '約999軒',
+        households: 43560,
+        previousHouseholds: null,
+        companyName: '関西電力送配電',
+        municipality: '舞鶴市',
+      }),
+    ]);
+    expect(map.get('京都府')).toEqual({households: 43560, count: 1});
+  });
+});
+
+describe('all-kind reference design', () => {
+  test('classification covers all 34 kinds', () => {
+    expect(KINDS).toHaveLength(34);
+    for (const kind of KINDS) {
+      expect(KIND_GROUPS[kind]).toBeDefined();
+      expect(kindColor(kind)).toMatch(/^#/);
+      expect(kindGroup(kind).accent).toMatch(/^#/);
+    }
+    expect(kindColor('warning')).toBe('#ffd60a');
+    expect(kindColor('volcano')).toBe('#c792ff');
+    expect(kindColor('tsunami')).toBe('#7fd4ff');
+    expect(kindColor('evacuation')).toBe('#ffb74d');
+    expect(kindColor('quake')).toBe('#ffffff');
+    expect(kindColor('unknown-kind')).toBe('#ffffff');
+  });
+  test('panel rows extract main metrics without fabrication', () => {
+    const tsunami = refPanelRows(
+      ev({
+        kind: 'tsunami',
+        title: '津波警報',
+        body: '予想される津波の高さは最大3mです。到達予想は14時20分です。',
+        region: '熊本県沿岸',
+        tsunamiStatus: 'warning',
+        occurredAt: '2026-12-23T14:05:00+09:00',
+      }),
+    );
+    expect(tsunami.map(r => r.value)).toContain('3');
+    expect(tsunami.map(r => r.value)).toContain('14時20分');
+    const typhoon = refPanelRows(
+      ev({
+        kind: 'typhoon',
+        title: '台風情報',
+        body: '中心気圧945hPa、最大風速45m/sで北東へ時速25kmで進んでいます。',
+        region: '奄美地方の南',
+      }),
+    );
+    expect(typhoon.map(r => r.value)).toEqual(
+      expect.arrayContaining(['945', '45', '北東へ時速25km']),
+    );
+    const evacuation = refPanelRows(
+      ev({
+        kind: 'evacuation',
+        title: '避難指示',
+        body: '警戒レベル4。対象は12,340世帯、28,900人です。',
+        region: '熊本市',
+      }),
+    );
+    expect(evacuation.map(r => r.value)).toEqual(
+      expect.arrayContaining(['4', '12,340', '28,900']),
+    );
+    const volcano = refPanelRows(
+      ev({
+        kind: 'volcano',
+        title: '桜島',
+        body: '噴火警戒レベル3（入山規制）です。',
+        region: '桜島',
+      }),
+    );
+    expect(volcano[0]).toMatchObject({label: '噴火警戒レベル', value: '3'});
+    // 💡 値が無い種別でも地域・重要度だけで行が作れること。
+    for (const kind of KINDS) {
+      const rows = refPanelRows(
+        ev({kind, title: 't', region: '熊本県', severity: 'medium'}),
+      );
+      expect(rows.length).toBeGreaterThan(0);
+      expect(rows.every(r => r.value !== 'NaN')).toBe(true);
+    }
+  });
+  test('eew fill colors follow the reference legend', () => {
+    expect(eewFillColor('1')).toBe('#406070');
+    expect(eewFillColor('2')).toBe('#2070E0');
+    expect(eewFillColor('3')).toBe('#7FE3C0');
+    expect(eewFillColor('4')).toBe('#FFF3B0');
+    for (const scale of ['5-', '5+', '6-', '6+', '7']) {
+      expect(eewFillColor(scale)).toBe('#E00000');
+    }
+    expect(eewFillColor(null)).toBeNull();
+    expect(eewFillColor('9')).toBeNull();
+  });
+  test('panel rows prefer structured DTO fields over body text', () => {
+    const typhoon = refPanelRows(
+      ev({
+        kind: 'typhoon',
+        title: '台風情報',
+        body: '中心気圧999hPa、最大風速10m/sです。',
+        region: '奄美地方の南',
+        typhoonNumber: 10,
+        centralPressureHpa: 945,
+        maxWindSpeedMs: 45,
+        maxGustSpeedMs: 65,
+      }),
+    );
+    expect(typhoon.map(r => r.value)).toEqual(
+      expect.arrayContaining(['第10号', '945', '45', '65']),
+    );
+    expect(typhoon.map(r => r.value)).not.toContain('999');
+    const tsunami = refPanelRows(
+      ev({
+        kind: 'tsunami',
+        title: '津波警報',
+        body: '高さは最大1mです。',
+        region: '熊本県沿岸',
+        tsunamiStatus: 'warning',
+        tsunamiHeightLabel: '3m',
+        tsunamiArrivalLabel: '14時20分',
+        tsunamiAreas: [
+          {
+            name: '熊本県天草・芦北沿岸',
+            grade: 'Warning',
+            maxHeightLabel: '3m',
+            maxHeightValue: 3,
+            arrivalTime: null,
+            arrivalLabel: '14時20分',
+          },
+        ],
+      }),
+    );
+    expect(tsunami.map(r => r.value)).toEqual(
+      expect.arrayContaining(['3m', '14時20分', '熊本県天草・芦北沿岸']),
+    );
+    const river = refPanelRows(
+      ev({
+        kind: 'river',
+        title: '水位情報',
+        region: '熊本県球磨川',
+        riverName: '球磨川',
+        stationName: '人吉',
+        riverLevelM: 3.8,
+        floodDangerLevelM: 4.2,
+        riverState: '上昇中',
+      }),
+    );
+    expect(river.map(r => r.value)).toEqual(
+      expect.arrayContaining(['球磨川', '人吉', '3.80', '4.20', '上昇中']),
+    );
+    const fdma = refPanelRows(
+      ev({
+        kind: 'fdma-report',
+        title: '消防庁情報',
+        region: '熊本県',
+        reportNumber: 3,
+        damageTotals: {
+          deaths: 0,
+          missing: 1,
+          injuredTotal: 12,
+          housesTotal: 34,
+        },
+      }),
+    );
+    expect(fdma.map(r => r.value)).toEqual(
+      expect.arrayContaining(['3', '0', '1', '12', '34']),
+    );
+    // 💡 nullの構造化フィールドでは行を作らない。
+    const empty = refPanelRows(
+      ev({
+        kind: 'dam',
+        title: 'ダム情報',
+        region: '市房ダム',
+        damStorageRatePercent: null,
+        damInflowM3s: null,
+      }),
+    );
+    expect(empty.map(r => r.label)).not.toContain('貯水率');
+    expect(empty.map(r => r.label)).not.toContain('流入量');
+  });
+  test('title, banner and layer legends cover every kind and layer', () => {
+    expect(
+      refTitle(ev({kind: 'tsunami', tsunamiStatus: 'watch', title: 'x'})),
+    ).toBe('津波注意報');
+    for (const kind of KINDS) {
+      const e = ev({
+        kind,
+        title: 'タイトル',
+        body: '説明文です。次の文です。',
+        region: '熊本県',
+      });
+      expect(refTitle(e).length).toBeGreaterThan(0);
+      expect(refBanner(e).head.length).toBeGreaterThan(0);
+      expect(refBanner(e).main).toContain('熊本県');
+    }
+    for (const layer of MAP_LAYERS) {
+      expect(LAYER_LEGEND[layer]).toBeDefined();
+    }
+    expect(LAYER_LEGEND.volcano).toHaveLength(5);
+    expect(LAYER_LEGEND.tsunami.length).toBeGreaterThan(0);
   });
 });

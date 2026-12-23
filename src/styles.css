@@ -419,7 +419,7 @@ body {
 .display-map-note {
   position: absolute; left: 2.2vmin; bottom: 1.6vmin; z-index: 4;
   font-size: clamp(11px, 1.5vmin, 18px); color: #dbe9f5;
-  background: rgba(4, 12, 22, 0.92); border: 1px solid #2b4d73;
+  background: #000; border: 1px solid #2b4d73;
   border-radius: 0.7vmin; padding: 0.45vmin 1vmin;
 }
 .display-focus {
@@ -435,10 +435,10 @@ body {
   padding: 0.2vmin 1vmin; flex: none;
 }
 .display-shindo-badge rect {
-  fill: rgba(10, 22, 38, 0.82); stroke: #d7e3ee; stroke-width: 1.6;
+  stroke: rgba(255, 255, 255, 0.55); stroke-width: 1.6;
 }
 .display-shindo-badge text {
-  fill: #ffffff; font-size: 21px; font-weight: 800;
+  font-size: 21px; font-weight: 800;
 }
 .display-epicenter path {
   stroke: #ff3b30; stroke-width: 7; stroke-linecap: round;
@@ -584,7 +584,7 @@ body {
   z-index: 4;
   position: absolute; left: 2.2vmin; bottom: 10.5vmin;
   font-size: clamp(10px, 1.35vmin, 16px); color: #dbe9f5;
-  background: rgba(4, 12, 22, 0.92); border: 1px solid #2b4d73;
+  background: #000; border: 1px solid #2b4d73;
   border-radius: 0.6vmin; padding: 0.45vmin 0.9vmin;
 }
 @media (max-width: 900px) {
@@ -720,7 +720,7 @@ body {
 .display-legend {
   position: absolute; right: 1.6vmin; bottom: 1.6vmin; z-index: 4;
   display: flex; gap: 0.7vmin; align-items: center;
-  background: rgba(4, 12, 22, 0.92); border: 1px solid #2b4d73;
+  background: #000; border: 1px solid #2b4d73;
   border-radius: 0.7vmin; padding: 0.5vmin 1vmin;
   font-size: clamp(10px, 1.4vmin, 17px); color: #dbe9f5;
 }
@@ -760,14 +760,14 @@ body {
 .display-note {
   position: absolute; top: 8.5vmin; left: 50%; transform: translateX(-50%);
   z-index: 5; max-width: 92%; white-space: nowrap; overflow: hidden;
-  text-overflow: ellipsis; background: rgba(4, 12, 22, 0.92);
+  text-overflow: ellipsis; background: #000;
   border: 1px solid #4da3ff; border-radius: 0.8vmin;
   padding: 0.7vmin 1.6vmin; font-size: clamp(14px, 2.2vmin, 28px);
   font-weight: 700;
 }
 .display-stream-url {
   position: absolute; right: 1.6vmin; bottom: 10.5vmin; z-index: 4;
-  background: rgba(4, 12, 22, 0.92); border: 1px solid #2b4d73;
+  background: #000; border: 1px solid #2b4d73;
   border-radius: 0.6vmin; padding: 0.45vmin 0.9vmin;
   font-size: clamp(11px, 1.6vmin, 20px); color: #b9cbdd;
 }
@@ -1044,3 +1044,142 @@ body {
 .display-root.layout-live .display-tsunami.tsunami-checking,
 .display-root.layout-live .display-tsunami.tsunami-non-effective { display: none; }
 .display-live-quakes li { grid-template-columns: 74px 1fr 34px 44px; }
+
+/* 🖥️ 参照デザイン（黒地・白枠・右パネル・下部バナー） */
+.display-root.layout-live { background: #0a0a0c; }
+.display-root.layout-live .display-live-rail {
+  flex-basis: 320px; background: #0a0a0c; border-right: 1px solid #555;
+  padding: 12px; gap: 12px;
+}
+.display-root.layout-live .display-live-clock {
+  border: 1px solid #888; padding: 10px 14px; background: #000;
+}
+.display-root.layout-live .display-live-clock > span:first-child {
+  font-size: 24px; font-weight: 800; color: #fff; text-align: center;
+}
+.display-root.layout-live .display-live-clock strong {
+  font-size: 56px; text-align: center; color: #fff;
+}
+.display-root.layout-live .display-live-clock > span:last-child {
+  text-align: center; font-size: 12px;
+}
+.display-live-quakes li {
+  border: 1px solid #444; border-bottom: none; padding: 7px 8px;
+  background: #000;
+}
+.display-live-quakes li:last-child { border-bottom: 1px solid #444; }
+.display-live-kind {
+  font-size: 11px; color: #ccc; border: 1px solid #666;
+  text-align: center; padding: 2px 0; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis;
+}
+.display-live-logo {
+  margin-top: auto; border: 1px solid #888; background: #000;
+  padding: 12px 14px; display: flex; flex-direction: column; gap: 2px;
+}
+.display-live-logo strong { font-size: 34px; letter-spacing: 2px; line-height: 1.1; }
+.display-live-logo span { font-size: 13px; font-weight: 700; }
+.display-live-logo small { font-size: 11px; color: #9fb0c0; line-height: 1.5; }
+.display-root.layout-live .display-map { background: #0a0a0c; }
+.display-ref-title {
+  position: absolute; top: 14px; left: 14px; z-index: 8;
+  display: flex; flex-direction: column; max-width: 46%;
+  background: #000; border: 1px solid #888; color: #fff;
+}
+.display-ref-title strong {
+  font-size: clamp(22px, 3.4vmin, 40px); padding: 8px 16px; line-height: 1.25;
+}
+.display-ref-title > span {
+  border-top: 1px solid #666; padding: 6px 16px;
+  font-size: clamp(14px, 2vmin, 24px); font-weight: 700;
+}
+.display-ref-title .display-ref-chip {
+  align-self: flex-start; margin: 8px 0 10px 16px; border: 1px solid #888;
+  padding: 3px 12px; font-size: 16px;
+}
+.display-ref-panel {
+  position: absolute; top: 14px; right: 14px; z-index: 8;
+  width: min(300px, 30%); background: #000;
+  border: 1px solid #888; color: #fff; padding: 12px 16px;
+  display: flex; flex-direction: column; gap: 10px;
+}
+.display-ref-serial { font-size: 18px; font-weight: 800; }
+.display-ref-row {
+  border-left: 5px solid #ff8000; padding-left: 12px;
+  display: flex; flex-direction: column; gap: 2px;
+}
+.display-ref-panel.eew .display-ref-row { border-left-color: #e00000; }
+.display-ref-row > span { font-size: 19px; font-weight: 800; }
+.display-ref-row > span small { font-size: 12px; color: #ccc; font-weight: 600; }
+.display-ref-row > strong {
+  font-size: 52px; line-height: 1.05; text-align: right; font-weight: 900;
+}
+.display-ref-row > strong small { font-size: 20px; margin-left: 4px; }
+.display-ref-row > strong.display-ref-region {
+  font-size: 27px; line-height: 1.3;
+}
+.display-ref-row > strong.display-ref-time { font-size: 34px; }
+.display-ref-row > strong.display-ref-tsunami { font-size: 30px; }
+.display-ref-note { font-size: 13px; color: #d7e3ee; line-height: 1.55; }
+.display-ref-banner {
+  position: absolute; left: 14px; right: 14px; bottom: 14px; z-index: 8;
+  background: #000; border: 1px solid #888; color: #fff;
+  padding: 12px 20px; display: flex; flex-direction: column; gap: 4px;
+}
+.display-ref-banner > span { font-size: 20px; font-weight: 800; }
+.display-ref-banner > strong {
+  font-size: clamp(24px, 4vmin, 46px); line-height: 1.3; font-weight: 900;
+  border-left: 6px solid #ff8000; padding-left: 14px;
+}
+.display-ref-banner.eew > strong { border-left-color: #e00000; }
+.display-root.layout-live .display-legend { bottom: 152px; right: 14px; }
+.display-root.layout-live .display-map-note { bottom: 152px; left: 14px; }
+.display-ref-panel-head { display: flex; flex-direction: column; gap: 2px; }
+.display-ref-panel-head small { color: #9fc7e8; font-weight: 700; }
+.display-ref-panel-head strong { font-size: 21px; line-height: 1.3; }
+.display-rain-frames {
+  list-style: none; margin: 0; padding: 0;
+  display: flex; flex-direction: column;
+}
+.display-rain-frames li {
+  display: flex; flex-direction: column; gap: 1px;
+  border-top: 1px solid #444; padding: 7px 10px;
+}
+.display-rain-frames li.active {
+  background: #2a2110; border-left: 5px solid #ff9500; padding-left: 5px;
+}
+.display-rain-frames strong { font-size: 19px; }
+.display-rain-frames span { font-size: 13px; color: #ccc; }
+.display-rain-legend {
+  display: flex; align-items: center; gap: 8px; font-size: 13px;
+  border: 1px solid #666; padding: 6px 10px;
+}
+.display-rain-legend i {
+  flex: 1; height: 10px;
+  background: linear-gradient(90deg, #a0d2ff, #218cff, #0041ff, #faf500, #ff9900, #ff2800, #b40068);
+}
+.display-volcano-pill {
+  display: inline-block; border-radius: 999px; padding: 3px 12px;
+  font-weight: 800; font-size: 14px;
+}
+.display-quake-shindo { background: transparent; align-items: center; }
+
+/* 🖥️ 全種別共通パネル（縦バーは種別分類色） */
+.display-ref-panel.generic .display-ref-row {
+  border-left-color: var(--ref-accent, #ff8000);
+}
+.display-ref-banner.generic > strong {
+  border-left-color: var(--ref-accent, #ff8000);
+  font-size: clamp(20px, 3.2vmin, 38px);
+}
+.display-ref-row > strong.display-ref-medium { font-size: 28px; line-height: 1.3; }
+.display-ref-row > strong.display-ref-icon-row { display: flex; justify-content: flex-end; }
+.display-ref-panel.generic { max-height: calc(100% - 170px); overflow: hidden; }
+.display-root.layout-live .display-legend { bottom: 196px; }
+.display-root.layout-live .display-map-note { bottom: 196px; }
+.display-ref-panel .display-volcano-pill { font-size: 18px; padding: 6px 16px; }
+
+/* 🖥️ ロゴ枠の出典は1行で収める（県名ラベルの透け防止に
+   パネル・バナー・凡例は不透明の黒地にしている）。 */
+.display-live-logo small { white-space: nowrap; }
+.display-live-credit { font-size: 11px; }
