@@ -230,8 +230,30 @@ export function LongPeriodIcon({
 }
 
 /**
- * 🌋 噴火警戒レベルのピル表示。背景色の上にレベル数字を重ね、
- * 淡い背景（レベル1・2）では黒文字にして読めるようにする。
+ * 🌋 火山ピクトグラム（噴煙＋火口の山影）。
+ */
+export function VolcanoPictogram({size = 22}: {size?: number}) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 100 100"
+      aria-hidden
+      style={{verticalAlign: '-4px', marginRight: 6}}
+    >
+      <g fill="currentColor">
+        <circle cx="50" cy="18" r="11" />
+        <circle cx="36" cy="27" r="7.5" />
+        <circle cx="64" cy="27" r="7.5" />
+        <path d="M8 88 L38 40 L46 50 L54 50 L62 40 L92 88 Z" />
+      </g>
+    </svg>
+  );
+}
+
+/**
+ * 🌋 噴火警戒レベルのピル表示。背景色の上にピクトグラムと
+ * レベル数字を重ね、淡い背景（レベル1・2）では黒文字にする。
  */
 export function VolcanoPill({
   level,
@@ -251,6 +273,7 @@ export function VolcanoPill({
         color: dark ? '#111111' : '#ffffff',
       }}
     >
+      <VolcanoPictogram />
       噴火警戒レベル{valid ? level : '-'}
       {label ? `（${label}）` : ''}
     </span>
