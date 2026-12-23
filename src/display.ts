@@ -3,7 +3,7 @@
    注目すべき事象へ自動で焦点を合わせ、状況を文章で要約する
    「自律監視」画面の判断材料をここで作る。Reactには依存しない。
  */
-import {SEVERITY_LABEL, STATUS_LABEL, labelOf} from './common.ts';
+import {KINDS, SEVERITY_LABEL, STATUS_LABEL, labelOf} from './common.ts';
 import type {EventDto} from './common.ts';
 
 /**
@@ -338,9 +338,12 @@ export function quakeBannerText(e: EventDto | null): string {
 }
 
 /**
- * 🌦️ 天気図レイヤーを出してよい画面か。地震・EEW・津波等の
- * 警報系では濃灰色地図を正とし、天気図は待機画面と気象系の
- * 焦点表示だけに限定する（weather=1 の明示指定は例外）。
+ * 🌦️ 天気図レイヤーを出してよい画面か。既定（weather未指定）は
+ * 待機画面と気象系の焦点表示だけに出し、地震・EEW・津波等の
+ * 警報系では濃灰色地図を正とする。weather=1 は明示指定として
+ * 地震画面でも背景へ重ねるが、地図範囲・震度分布・震源表示は
+ * 表示中イベントのまま変えない（重ねるだけ）。weather=0 は
+ * 待機・気象系でも出さない。EEWと雨雲層では明示指定でも出さない。
  */
 export function showWeatherChart(opts: {
   liveLayout: boolean;
@@ -348,12 +351,148 @@ export function showWeatherChart(opts: {
   mapLayer: string;
   refKind: string | null;
   screen: string;
-  explicit: boolean;
+  weather: 'auto' | 'on' | 'off';
 }): boolean {
   if (!opts.liveLayout || opts.eew || opts.mapLayer === 'rain') return false;
-  if (opts.explicit) return true;
+  if (opts.weather === 'off') return false;
+  if (opts.weather === 'on') return true;
   if (opts.screen === 'standby') return true;
   return opts.refKind !== null && kindGroup(opts.refKind).group === '気象系';
+}
+
+/**
+ * 🖥️ live形式で「表示中」とみなすイベントの単一判定元。
+ * 右パネル・下部バナー・地図範囲・天気図の要否はすべてここから
+ * 決め、焦点選定（pickFocus）だけが別地域へ飛んで地図とパネルが
+ * 食い違う形にしない。中重要度以下の焦点はパネルを奪わないため、
+ * 地図もその焦点へは寄せない。
+ */
+export function pickLiveDisplay(opts: {
+  liveLayout: boolean;
+  eew: EventDto | null;
+  demo: EventDto | null;
+  alert: EventDto | null;
+  focus: EventDto | null;
+  mapQuake: EventDto | null;
+  mapLayer: string;
+}): {
+  refEvent: EventDto | null;
+  refQuake: EventDto | null;
+  mapTarget: EventDto | null;
+} {
+  const {liveLayout, eew, demo, alert, focus, mapQuake, mapLayer} = opts;
+  // 🖥️ 参照デザインの右パネル優先順位: EEW ＞ 雨雲 ＞
+  // demo／新着警報／高重要度の焦点（全34種別）＞ 地震情報。
+  const refEvent =
+    liveLayout && !eew && mapLayer !== 'rain'
+      ? demo && demo.kind !== 'quake' && demo.kind !== 'eew'
+        ? demo
+        : alert && alert.kind !== 'quake' && alert.kind !== 'eew'
+          ? alert
+          : focus &&
+              focus.kind !== 'quake' &&
+              focus.kind !== 'eew' &&
+              severityRankOf(focus.severity) >= 3
+            ? focus
+            : null
+      : null;
+  const refQuake =
+    liveLayout && !eew && !refEvent && mapLayer !== 'rain' ? mapQuake : null;
+  // 🗺️ 地図範囲は表示中イベントへ合わせる。表示が無い場合
+  // （雨雲層等）だけ呼び出し側の既定へ倒すためnullを返す。
+  const mapTarget = liveLayout ? (eew ?? refEvent ?? refQuake) : null;
+  return {refEvent, refQuake, mapTarget};
+}
+
+/**
+ * 🔊 読み上げ速度（rateパラメータ）の解釈。未指定・不正・0以下は
+ * 等速にし、SpeechSynthesisの許容範囲（0.1〜10）へ丸める。
+ */
+export function parseVoiceRate(value: string | null): number {
+  const rate = Number(value ?? '1');
+  if (!Number.isFinite(rate) || rate <= 0) return 1;
+  return Math.min(10, Math.max(0.1, rate));
+}
+
+/**
+ * 🖥️ 画面形式の一覧（layoutパラメータ・設定UI共通）。
+ */
+export const DISPLAY_LAYOUTS = [
+  'live',
+  'standard',
+  'map',
+  'info',
+  'chat',
+  'vertical',
+] as const;
+
+/**
+ * ⚙️ 配信画面の設定（localStorage保存分）。未設定の項目は
+ * undefinedのままにし、URLパラメータ＞保存設定＞既定の優先順位で
+ * 呼び出し側が解決する。
+ */
+export interface BroadcastSettings {
+  voice?: boolean;
+  sound?: boolean;
+  rotate?: boolean;
+  guide?: boolean;
+  weather?: 'auto' | 'on' | 'off';
+  layer?: MapLayer;
+  layout?: (typeof DISPLAY_LAYOUTS)[number];
+  note?: string;
+  url?: string;
+  demo?: string;
+  rate?: number;
+}
+
+/**
+ * ⚙️ 保存済み設定JSONの検証付き読み取り。壊れた値・未知の値は
+ * 項目ごとに落とし、画面を落とさない。
+ */
+export function parseBroadcastSettings(raw: string | null): BroadcastSettings {
+  if (!raw) return {};
+  let value: unknown;
+  try {
+    value = JSON.parse(raw) as unknown;
+  } catch {
+    return {};
+  }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const rec = value as Record<string, unknown>;
+  const out: BroadcastSettings = {};
+  for (const key of ['voice', 'sound', 'rotate', 'guide'] as const) {
+    if (typeof rec[key] === 'boolean') out[key] = rec[key];
+  }
+  if (rec.weather === 'auto' || rec.weather === 'on' || rec.weather === 'off') {
+    out.weather = rec.weather;
+  }
+  if (
+    typeof rec.layer === 'string' &&
+    (MAP_LAYERS as readonly string[]).includes(rec.layer)
+  ) {
+    out.layer = rec.layer as MapLayer;
+  }
+  if (
+    typeof rec.layout === 'string' &&
+    (DISPLAY_LAYOUTS as readonly string[]).includes(rec.layout)
+  ) {
+    out.layout = rec.layout as BroadcastSettings['layout'];
+  }
+  for (const key of ['note', 'url'] as const) {
+    if (typeof rec[key] === 'string') out[key] = rec[key].slice(0, 200);
+  }
+  if (
+    typeof rec.demo === 'string' &&
+    (rec.demo === '' ||
+      (KINDS as readonly string[]).includes(rec.demo) ||
+      ['standby', 'break', 'ending'].includes(rec.demo))
+  ) {
+    out.demo = rec.demo;
+  }
+  if (typeof rec.rate === 'number' && Number.isFinite(rec.rate)) {
+    out.rate = parseVoiceRate(String(rec.rate));
+  }
+  return out;
 }
 
 /**

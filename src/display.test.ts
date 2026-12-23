@@ -25,6 +25,9 @@ import {
   nowcastTimeLabel,
   quakeBannerText,
   showWeatherChart,
+  pickLiveDisplay,
+  parseVoiceRate,
+  parseBroadcastSettings,
   pointInRings,
   railMagnitudeText,
   waveRadiiKm,
@@ -702,7 +705,7 @@ describe('all-kind reference design', () => {
       mapLayer: 'quake',
       refKind: null,
       screen: '',
-      explicit: false,
+      weather: 'auto' as const,
     };
     // 🌋 地震画面（焦点なし・refQuake表示）では出さない。
     expect(showWeatherChart(base)).toBe(false);
@@ -715,7 +718,17 @@ describe('all-kind reference design', () => {
     expect(showWeatherChart({...base, refKind: 'warning'})).toBe(true);
     expect(showWeatherChart({...base, refKind: 'typhoon'})).toBe(true);
     expect(showWeatherChart({...base, screen: 'standby'})).toBe(true);
-    expect(showWeatherChart({...base, explicit: true})).toBe(true);
+    // 🌦️ weather=1は地震画面でも背景重ねとして出す（範囲は別判定）。
+    expect(showWeatherChart({...base, weather: 'on'})).toBe(true);
+    // 🌦️ weather=0は待機・気象系でも出さない。EEW・雨雲では
+    // weather=1でも出さない。
+    expect(
+      showWeatherChart({...base, refKind: 'warning', weather: 'off'}),
+    ).toBe(false);
+    expect(showWeatherChart({...base, screen: 'standby', weather: 'off'})).toBe(
+      false,
+    );
+    expect(showWeatherChart({...base, eew: true, weather: 'on'})).toBe(false);
     expect(
       showWeatherChart({...base, mapLayer: 'rain', refKind: 'warning'}),
     ).toBe(false);
@@ -734,6 +747,110 @@ describe('all-kind reference design', () => {
     expect(pointInRings(140.5, 35.5, rings)).toBe(true);
     expect(pointInRings(140.5, 34.5, rings)).toBe(false);
     expect(pointInRings(139.5, 35.5, rings)).toBe(false);
+  });
+
+  test('live map target follows the displayed event, not the focus', () => {
+    // 🌋 実機欠陥の再現条件: 茨城県南部M3.3を表示中、別地域
+    // （九州）の中重要度イベントが焦点になっても、パネルと
+    // 地図範囲は地震のまま一致する。
+    const quake = ev({
+      id: 'ibaraki',
+      kind: 'quake',
+      region: '茨城県南部',
+      severity: 'low',
+      magnitude: 3.3,
+      latitude: 36.1,
+      longitude: 140.1,
+    });
+    const kyushu = ev({
+      id: 'kyushu',
+      kind: 'warning',
+      region: '熊本県熊本地方',
+      severity: 'medium',
+      latitude: 32.8,
+      longitude: 130.7,
+    });
+    const base = {
+      liveLayout: true,
+      eew: null,
+      demo: null,
+      alert: null,
+      focus: kyushu,
+      mapQuake: quake,
+      mapLayer: 'quake',
+    };
+    const shown = pickLiveDisplay(base);
+    expect(shown.refEvent).toBeNull();
+    expect(shown.refQuake?.id).toBe('ibaraki');
+    expect(shown.mapTarget?.id).toBe('ibaraki');
+    // 🌦️ 高重要度の焦点はパネルと地図の両方を奪う（一致したまま）。
+    const high = {...kyushu, severity: 'high'};
+    const shownHigh = pickLiveDisplay({...base, focus: high});
+    expect(shownHigh.refEvent?.id).toBe('kyushu');
+    expect(shownHigh.refQuake).toBeNull();
+    expect(shownHigh.mapTarget?.id).toBe('kyushu');
+    // 🌧️ 雨雲層では表示イベントなし（地図は全国表示へ倒す）。
+    const rain = pickLiveDisplay({...base, mapLayer: 'rain'});
+    expect(rain.refEvent).toBeNull();
+    expect(rain.refQuake).toBeNull();
+    expect(rain.mapTarget).toBeNull();
+    // 🖥️ live以外では判定しない（常時表示は焦点追従のまま）。
+    const standard = pickLiveDisplay({...base, liveLayout: false});
+    expect(standard.mapTarget).toBeNull();
+  });
+
+  test('voice rate falls back to 1 and clamps to the speech range', () => {
+    expect(parseVoiceRate(null)).toBe(1);
+    expect(parseVoiceRate('')).toBe(1);
+    expect(parseVoiceRate('abc')).toBe(1);
+    expect(parseVoiceRate('0')).toBe(1);
+    expect(parseVoiceRate('-2')).toBe(1);
+    expect(parseVoiceRate('1.5')).toBe(1.5);
+    expect(parseVoiceRate('100')).toBe(10);
+    expect(parseVoiceRate('0.01')).toBe(0.1);
+  });
+
+  test('saved broadcast settings are validated field by field', () => {
+    expect(parseBroadcastSettings(null)).toEqual({});
+    expect(parseBroadcastSettings('not json')).toEqual({});
+    expect(parseBroadcastSettings('[1]')).toEqual({});
+    expect(
+      parseBroadcastSettings(
+        JSON.stringify({
+          voice: false,
+          sound: 'yes',
+          rotate: true,
+          weather: 'on',
+          layer: 'rain',
+          layout: 'vertical',
+          note: 'メモ',
+          url: 'example.com',
+          demo: 'eew',
+          rate: 100,
+        }),
+      ),
+    ).toEqual({
+      voice: false,
+      rotate: true,
+      weather: 'on',
+      layer: 'rain',
+      layout: 'vertical',
+      note: 'メモ',
+      url: 'example.com',
+      demo: 'eew',
+      rate: 10,
+    });
+    // ⚙️ 未知の層・形式・demoは落とし、他項目は残す。
+    expect(
+      parseBroadcastSettings(
+        JSON.stringify({
+          layer: 'nope',
+          layout: 'nope',
+          demo: 'nope',
+          guide: false,
+        }),
+      ),
+    ).toEqual({guide: false});
   });
 
   test('rail magnitude is one line without type suffix', () => {

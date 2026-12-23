@@ -1225,3 +1225,50 @@ body {
   from { transform: scale(0.5); opacity: 0.7; }
   to { transform: scale(2.4); opacity: 0; }
 }
+
+/* ⚙️ 配信画面の設定UI。歯車はマウス停止で消え、OBSへ写り込まない。 */
+.display-settings-gear {
+  position: absolute; right: 1.6vmin; top: 1.6vmin; z-index: 30;
+  width: 44px; height: 44px; border-radius: 50%;
+  border: 1px solid #555; background: rgba(0, 0, 0, 0.75);
+  color: #d7e3ef; font-size: 22px; line-height: 1; cursor: pointer;
+  opacity: 0.85; transition: opacity 0.4s;
+}
+.display-settings-gear.hidden { opacity: 0; pointer-events: none; }
+.display-settings {
+  position: absolute; right: 1.6vmin; top: calc(1.6vmin + 52px); z-index: 30;
+  width: min(380px, 92vw); max-height: calc(100% - 90px); overflow-y: auto;
+  background: rgba(10, 14, 20, 0.96); border: 1px solid #555;
+  border-radius: 10px; padding: 14px 16px; color: #e8eef5;
+  font-size: 15px; box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6);
+}
+.display-settings header {
+  display: flex; justify-content: space-between; align-items: center;
+  font-size: 17px; margin-bottom: 6px;
+}
+.display-settings-hint { color: #9fb0c0; font-size: 13px; line-height: 1.5; margin: 0 0 10px; }
+.display-settings-row {
+  display: flex; justify-content: space-between; align-items: center;
+  gap: 12px; padding: 7px 0; border-top: 1px solid #2a323c;
+}
+.display-settings-row > span { flex: none; }
+.display-settings-row small {
+  margin-left: 8px; color: #ffd60a; font-size: 12px;
+  border: 1px solid #ffd60a; border-radius: 4px; padding: 0 4px;
+}
+.display-settings-row input[type='text'],
+.display-settings-row input[type='number'],
+.display-settings-row select {
+  flex: 1; min-width: 0; max-width: 210px;
+  background: #141a21; color: #e8eef5; border: 1px solid #445;
+  border-radius: 6px; padding: 6px 8px; font-size: 14px;
+}
+.display-settings-row input[type='checkbox'] { width: 20px; height: 20px; flex: none; }
+.display-settings-row input:disabled,
+.display-settings-row select:disabled { opacity: 0.45; }
+.display-settings button {
+  background: #1c2632; color: #e8eef5; border: 1px solid #445;
+  border-radius: 6px; padding: 6px 12px; cursor: pointer; font-size: 14px;
+}
+.display-settings-clear-demo,
+.display-settings-reset { width: 100%; margin-top: 10px; }

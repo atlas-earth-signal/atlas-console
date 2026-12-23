@@ -7,7 +7,10 @@ import {
   type CSSProperties,
 } from 'react';
 import {
+  KINDS,
   SEVERITY_LABEL,
+  TOKEN_KEY,
+  authHeaders,
   itemsOf,
   labelOf,
   magnitudeText,
@@ -38,6 +41,11 @@ import {
   nowcastTimeLabel,
   quakeBannerText,
   showWeatherChart,
+  pickLiveDisplay,
+  parseVoiceRate,
+  DISPLAY_LAYOUTS,
+  parseBroadcastSettings,
+  type BroadcastSettings,
   pointInRings,
   railMagnitudeText,
   waveRadiiKm,
@@ -691,6 +699,33 @@ function playTimeSignal(): void {
   }
 }
 
+/* ⚙️ 配信画面設定の保存キーとdemo種別ごとの地図層。
+   優先順位は URLパラメータ ＞ 保存設定 ＞ 既定値。
+ */
+const SETTINGS_KEY = 'atlas-broadcast-settings';
+const LAYER_BY_DEMO_KIND: Record<string, MapLayer> = {
+  tsunami: 'tsunami',
+  typhoon: 'typhoon',
+  volcano: 'volcano',
+  river: 'river',
+  flood: 'river',
+  dam: 'river',
+  evacuation: 'evacuation',
+  'power-outage': 'outage',
+  'road-closure': 'transport',
+  'traffic-anomaly': 'transport',
+  'telecom-outage': 'transport',
+  'global-alert': 'world',
+};
+
+function loadSettings(): BroadcastSettings {
+  try {
+    return parseBroadcastSettings(localStorage.getItem(SETTINGS_KEY));
+  } catch {
+    return {};
+  }
+}
+
 /**
  * 🌋 常時表示モード。プロジェクター等へ全画面で出し続ける想定で、
  * 全情報源・全種別を監視し、注目事象へ自動で焦点を合わせ、
@@ -718,21 +753,59 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
-  const demo = useMemo(() => demoEvent(params.get('demo') ?? ''), [params]);
-  const rotate = params.get('rotate') !== '0';
+  /* ⚙️ 画面上の設定（歯車パネル）。localStorageへ保存し、
+     URLパラメータ指定がある項目はそちらを優先する。
+   */
+  const [settings, setSettings] = useState<BroadcastSettings>(loadSettings);
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const updateSettings = useCallback((patch: BroadcastSettings) => {
+    const next = {...settingsRef.current, ...patch};
+    settingsRef.current = next;
+    setSettings(next);
+    try {
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
+    } catch {
+      /* ⚙️ 保存できない環境ではこのタブ内だけに留める。 */
+    }
+  }, []);
+  const screen = params.get('demo') ?? settings.demo ?? '';
+  const demo = useMemo(() => demoEvent(screen), [screen]);
+  const rotate = params.has('rotate')
+    ? params.get('rotate') !== '0'
+    : (settings.rotate ?? true);
   // 🌋 配信画面の既定は地震ライブ形式（左リスト＋天気図重ね
   // 地図＋下部バナー）。従来形式は layout=standard で開く。
-  const layout = params.get('layout') ?? (broadcast ? 'live' : 'standard');
+  const layout =
+    params.get('layout') ??
+    settings.layout ??
+    (broadcast ? 'live' : 'standard');
   const liveLayout = layout === 'live';
-  const note = params.get('note') ?? '';
-  const streamUrl = params.get('url') ?? '';
-  const voiceRate = Number(params.get('rate') ?? '1') || 1;
-  const screen = params.get('demo') ?? '';
+  const note = params.get('note') ?? settings.note ?? '';
+  const streamUrl = params.get('url') ?? settings.url ?? '';
+  const voiceRate = params.has('rate')
+    ? parseVoiceRate(params.get('rate'))
+    : (settings.rate ?? 1);
+  const weatherSetting: 'auto' | 'on' | 'off' = params.has('weather')
+    ? params.get('weather') === '1'
+      ? 'on'
+      : params.get('weather') === '0'
+        ? 'off'
+        : 'auto'
+    : (settings.weather ?? 'auto');
+  const guideOn = params.has('guide')
+    ? params.get('guide') !== '0'
+    : (settings.guide ?? true);
   const [voice, setVoice] = useState(
-    params.has('voice') ? params.get('voice') !== '0' : broadcast,
+    params.has('voice')
+      ? params.get('voice') !== '0'
+      : (settings.voice ?? broadcast),
   );
   const [sound, setSound] = useState(
-    params.has('sound') ? params.get('sound') !== '0' : broadcast,
+    params.has('sound')
+      ? params.get('sound') !== '0'
+      : (settings.sound ?? broadcast),
   );
   const [panel, setPanel] = useState(0);
   const [nationwide, setNationwide] = useState(false);
@@ -745,24 +818,33 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
     if (MAP_LAYERS.includes(params.get('layer') as MapLayer)) {
       return params.get('layer') as MapLayer;
     }
+    if (settings.layer) return settings.layer;
     // 🧪 demo種別に合う地図層で開く（津波・火山・避難など）。
-    const demoKind = params.get('demo') ?? '';
-    const layerByKind: Record<string, MapLayer> = {
-      tsunami: 'tsunami',
-      typhoon: 'typhoon',
-      volcano: 'volcano',
-      river: 'river',
-      flood: 'river',
-      dam: 'river',
-      evacuation: 'evacuation',
-      'power-outage': 'outage',
-      'road-closure': 'transport',
-      'traffic-anomaly': 'transport',
-      'telecom-outage': 'transport',
-      'global-alert': 'world',
-    };
-    return layerByKind[demoKind] ?? 'quake';
+    return LAYER_BY_DEMO_KIND[screen] ?? 'quake';
   });
+  // ⚙️ 手動トグル・キー操作・設定パネルで共通の変更経路。
+  // URL指定中の項目は保存設定を上書きしない（優先順位維持）。
+  const applyVoice = useCallback(
+    (value: boolean) => {
+      setVoice(value);
+      if (!displayParams().has('voice')) updateSettings({voice: value});
+    },
+    [updateSettings],
+  );
+  const applySound = useCallback(
+    (value: boolean) => {
+      setSound(value);
+      if (!displayParams().has('sound')) updateSettings({sound: value});
+    },
+    [updateSettings],
+  );
+  const applyLayer = useCallback(
+    (value: MapLayer) => {
+      setMapLayer(value);
+      if (!displayParams().has('layer')) updateSettings({layer: value});
+    },
+    [updateSettings],
+  );
   const [rainFrames, setRainFrames] = useState<NowcastFrame[]>([]);
   const [rainFrameIndex, setRainFrameIndex] = useState(0);
   const [rainFailed, setRainFailed] = useState(false);
@@ -792,35 +874,40 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
       layer: params.get('layer'),
       demo: params.get('demo'),
     };
-    if (next.voice !== prev.voice && next.voice !== null) {
-      setVoice(next.voice !== '0');
+    // ⚙️ URL指定が外れた項目は保存設定（無ければ既定）へ戻す。
+    if (next.voice !== prev.voice) {
+      setVoice(
+        next.voice !== null
+          ? next.voice !== '0'
+          : (settingsRef.current.voice ?? broadcast),
+      );
     }
-    if (next.sound !== prev.sound && next.sound !== null) {
-      setSound(next.sound !== '0');
+    if (next.sound !== prev.sound) {
+      setSound(
+        next.sound !== null
+          ? next.sound !== '0'
+          : (settingsRef.current.sound ?? broadcast),
+      );
     }
     if (next.layer !== prev.layer) {
       if (MAP_LAYERS.includes(next.layer as MapLayer)) {
         setMapLayer(next.layer as MapLayer);
+      } else if (next.layer === null) {
+        setMapLayer(
+          settingsRef.current.layer ??
+            LAYER_BY_DEMO_KIND[next.demo ?? settingsRef.current.demo ?? ''] ??
+            'quake',
+        );
       }
     } else if (next.demo !== prev.demo && !next.layer) {
-      const layerByKind: Record<string, MapLayer> = {
-        tsunami: 'tsunami',
-        typhoon: 'typhoon',
-        volcano: 'volcano',
-        river: 'river',
-        flood: 'river',
-        dam: 'river',
-        evacuation: 'evacuation',
-        'power-outage': 'outage',
-        'road-closure': 'transport',
-        'traffic-anomaly': 'transport',
-        'telecom-outage': 'transport',
-        'global-alert': 'world',
-      };
-      setMapLayer(layerByKind[next.demo ?? ''] ?? 'quake');
+      setMapLayer(
+        LAYER_BY_DEMO_KIND[next.demo ?? settingsRef.current.demo ?? ''] ??
+          settingsRef.current.layer ??
+          'quake',
+      );
     }
     paramSyncRef.current = next;
-  }, [params]);
+  }, [params, broadcast]);
   /* 🔊 音声解禁状態。ブラウザの自動再生制限でAudioContextが
      suspendedの間は警報音が鳴らないため、状態を画面に出し、
      最初のクリック/キー操作で解禁する。OBSブラウザソースは
@@ -849,6 +936,10 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
     };
     window.addEventListener('pointerdown', unlock);
     window.addEventListener('keydown', unlock);
+    // 🔊 OBSブラウザソースのように自動再生が許可された環境では、
+    // 操作なしでもrunningになる。クリック待ち表示を誤って出さない
+    // よう、起動時にも一度だけ解禁を試みる。
+    unlock();
     const timer = setInterval(check, 2000);
     return () => {
       window.removeEventListener('pointerdown', unlock);
@@ -925,8 +1016,17 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
 
   const reload = useCallback(async () => {
     try {
+      // 🔐 EEW詳細（予想震度・警報対象・震源）は認証済みDTOでのみ
+      // 届く。同タブで設定済みのトークンがあれば送り、無ければ
+      // 公開summary表示へ倒す（OBS単体では未認証が通常）。
+      let token = '';
+      try {
+        token = sessionStorage.getItem(TOKEN_KEY) ?? '';
+      } catch {
+        token = '';
+      }
       const getJson = async (url: string): Promise<unknown> => {
-        const r = await fetch(url);
+        const r = await fetch(url, {headers: authHeaders(token)});
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return r.json() as Promise<unknown>;
       };
@@ -1095,12 +1195,24 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
     }
   }, [now]);
 
-  /* 🧪 キー操作。T=音声テスト、M=全国/焦点切替、F=全画面、P=PiP、L=地図層切替。
-     OBS側で画面を触らずに確認できるようにする。
+  /* 🧪 キー操作。T=音声テスト、M=全国/焦点切替、F=全画面、P=PiP、
+     L=地図層切替、S=設定パネル、Esc=設定を閉じる。
+     設定パネルの入力中はキー操作を奪わない。
    */
+  const mapLayerRef = useRef(mapLayer);
+  mapLayerRef.current = mapLayer;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 't' || e.key === 'T') {
+      const target = e.target as HTMLElement | null;
+      if (target && ['INPUT', 'SELECT', 'TEXTAREA'].includes(target.tagName)) {
+        if (e.key === 'Escape') setSettingsOpen(false);
+        return;
+      }
+      if (e.key === 's' || e.key === 'S') {
+        setSettingsOpen(v => !v);
+      } else if (e.key === 'Escape') {
+        setSettingsOpen(false);
+      } else if (e.key === 't' || e.key === 'T') {
         // 💡 音声テストもトグル設定どおり。OFFのものは鳴らさない。
         if (soundRef.current) playTimeSignal();
         if (voiceRef.current) {
@@ -1117,14 +1229,16 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
       } else if (e.key === 'p' || e.key === 'P') {
         void openPipRef.current();
       } else if (e.key === 'l' || e.key === 'L') {
-        setMapLayer(
-          v => MAP_LAYERS[(MAP_LAYERS.indexOf(v) + 1) % MAP_LAYERS.length]!,
+        applyLayer(
+          MAP_LAYERS[
+            (MAP_LAYERS.indexOf(mapLayerRef.current) + 1) % MAP_LAYERS.length
+          ]!,
         );
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [applyLayer]);
 
   useEffect(() => {
     if (!alert) return;
@@ -1196,19 +1310,36 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
       ) ?? null,
     [allEvents, now],
   );
+  // 🖥️ 表示中イベントの判定はpickLiveDisplayへ一本化する。
+  // 地図範囲も同じ対象へ合わせ、焦点選定だけが別地域へ飛んで
+  // パネル（茨城）と地図（九州）が食い違う形にしない。
+  const {refEvent, refQuake, mapTarget} = pickLiveDisplay({
+    liveLayout,
+    eew,
+    demo,
+    alert,
+    focus,
+    mapQuake,
+    mapLayer,
+  });
   const range = useMemo(
     () =>
       mapLayer === 'world'
         ? {minLon: -180, maxLon: 180, minLat: -60, maxLat: 75}
-        : eew
-          ? fitRange(eew, prefLabels)
-          : nationwide
-            ? liveLayout
-              ? {minLon: 128.5, maxLon: 150.5, minLat: 30.0, maxLat: 47.0}
-              : JAPAN_RANGE
-            : // 🌋 地震画面は平常時も震源周辺へ寄せる（全国表示は
-              // Mキー・ローテーションの明示切替時のみ）。
-              fitRange(demo ?? alert ?? focus ?? mapQuake, prefLabels),
+        : nationwide || (liveLayout && mapLayer === 'rain' && !eew)
+          ? liveLayout
+            ? {minLon: 128.5, maxLon: 150.5, minLat: 30.0, maxLat: 47.0}
+            : JAPAN_RANGE
+          : // 🌋 live形式は表示中イベント（EEW／右パネル／地震情報）
+            // の範囲を維持する。weather=1の天気図は背景重ねのみで、
+            // 範囲・震度分布・震源表示は変えない。常時表示は従来
+            // どおり焦点へ寄せる（全国表示はMキー・巡回切替時のみ）。
+            fitRange(
+              liveLayout
+                ? (mapTarget ?? demo ?? alert ?? focus ?? mapQuake)
+                : (demo ?? alert ?? focus ?? mapQuake),
+              prefLabels,
+            ),
     [
       mapLayer,
       nationwide,
@@ -1216,10 +1347,10 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
       prefLabels,
       liveLayout,
       alert,
-      telop,
       eew,
       demo,
       mapQuake,
+      mapTarget,
     ],
   );
   /*
@@ -1530,23 +1661,7 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
   };
   openPipRef.current = openPip;
 
-  // 🖥️ 参照デザインの右パネル優先順位: EEW ＞ 雨雲 ＞
-  // demo／新着警報／高重要度の焦点（全34種別）＞ 地震情報。
-  // live形式では情報パネル自動切替（右サイド）を出さないため、
-  // 衝突せずこのパネルが主表示になる。
-  const refEvent =
-    liveLayout && !eew && mapLayer !== 'rain'
-      ? demo && demo.kind !== 'quake' && demo.kind !== 'eew'
-        ? demo
-        : alert && alert.kind !== 'quake' && alert.kind !== 'eew'
-          ? alert
-          : focus &&
-              focus.kind !== 'quake' &&
-              focus.kind !== 'eew' &&
-              severityRankOf(focus.severity) >= 3
-            ? focus
-            : null
-      : null;
+  // 🖥️ refEvent/refQuakeはpickLiveDisplayで判定済み（地図範囲と共通）。
   // 🌦️ 雨雲表示では地震の震度塗り・バッジ・震源×を出さない
   // （雨雲の上に地震マーカーが浮いて見えるため）。
   const showIntensity =
@@ -1567,8 +1682,6 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
     typeof latestQuake.longitude === 'number'
       ? miniProject(latestQuake.longitude, latestQuake.latitude)
       : null;
-  const refQuake =
-    liveLayout && !eew && !refEvent && mapLayer !== 'rain' ? mapQuake : null;
   // 🗺️ 焦点イベントの対象都道府県（警報等の対象県強調用）。
   const targetPrefSet = targetPrefectures(refEvent);
 
@@ -1745,12 +1858,14 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
                     <span
                       className="display-live-quake-scale"
                       style={{
-                        background:
-                          INTENSITY_COLORS[intensityKey(q.maxIntensity) ?? '1'],
-                        color:
-                          INTENSITY_TEXT_COLORS[
-                            intensityKey(q.maxIntensity) ?? '1'
-                          ],
+                        // 🌋 震度不明（未認証EEW summary等）は震度1の
+                        // 色で誤認させず、中立色で「-」を出す。
+                        background: intensityKey(q.maxIntensity)
+                          ? INTENSITY_COLORS[intensityKey(q.maxIntensity)!]
+                          : '#3a3f45',
+                        color: intensityKey(q.maxIntensity)
+                          ? INTENSITY_TEXT_COLORS[intensityKey(q.maxIntensity)!]
+                          : '#ffffff',
                       }}
                     >
                       {q.maxIntensity ?? '-'}
@@ -1793,7 +1908,7 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
             mapLayer,
             refKind: refEvent?.kind ?? null,
             screen,
-            explicit: params.get('weather') === '1',
+            weather: weatherSetting,
           }) &&
             weatherChart && (
               <img
@@ -2253,7 +2368,7 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
               </>
             ) : (
               <>
-                {eew ? (
+                {eew && intensityByPref.size > 0 ? (
                   <>
                     {(['1', '2', '3', '4'] as const).map(scale => (
                       <span key={scale}>
@@ -2267,6 +2382,7 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
                     </span>
                   </>
                 ) : (
+                  !eew &&
                   mapLayer === 'quake' &&
                   showIntensity &&
                   INTENSITY_ORDER.map(scale => (
@@ -2291,7 +2407,9 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
                 )}
                 <span className="display-legend-note">
                   {eew
-                    ? '予想震度'
+                    ? intensityByPref.size > 0
+                      ? '予想震度'
+                      : '予想震度（詳細なし）'
                     : mapLayer === 'quake'
                       ? showIntensity
                         ? '震度'
@@ -2312,7 +2430,9 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
           <div className="display-map-note">
             地図データ: Natural Earth
             {eew
-              ? ' / 緊急地震速報の予想震度分布'
+              ? (eew.areaScales ?? []).length
+                ? ' / 緊急地震速報の予想震度分布'
+                : ' / 緊急地震速報（予想震度の詳細なし）'
               : refEvent
                 ? ` / ${refTitle(refEvent)}`
                 : mapLayer === 'quake' && mapQuake
@@ -2404,6 +2524,9 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
                 })()}
                 <div className="display-ref-note">
                   強い揺れに警戒してください。数値は推定値です。
+                  {!(eew.areaScales ?? []).length &&
+                    typeof eew.magnitude !== 'number' &&
+                    '予想震度・震源の詳細は未取得です。公式発表を確認してください。'}
                   {eew.occurredAt
                     ? `（${elapsedText(eew.occurredAt, now.getTime())}）`
                     : ''}
@@ -2981,7 +3104,7 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
           {subtitle}
         </div>
       )}
-      {broadcast && params.get('guide') !== '0' && !subtitle && (
+      {broadcast && guideOn && !subtitle && (
         <div className="display-guide">
           {guides[guideIndex % guides.length]}
         </div>
@@ -3034,7 +3157,7 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
       )}
       {note && <div className="display-note">{note}</div>}
       {streamUrl && <div className="display-stream-url">{streamUrl}</div>}
-      {broadcast && params.get('guide') !== '0' && (
+      {broadcast && guideOn && (
         <div className="display-audio-status" role="status">
           警報音{sound ? 'ON' : 'OFF'}・読み上げ{voice ? 'ON' : 'OFF'}
           {(sound || voice) && !audioUnlocked
@@ -3116,9 +3239,10 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
           <button
             type="button"
             onClick={() =>
-              setMapLayer(
-                v =>
-                  MAP_LAYERS[(MAP_LAYERS.indexOf(v) + 1) % MAP_LAYERS.length]!,
+              applyLayer(
+                MAP_LAYERS[
+                  (MAP_LAYERS.indexOf(mapLayer) + 1) % MAP_LAYERS.length
+                ]!,
               )
             }
           >
@@ -3127,14 +3251,14 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
           <button
             type="button"
             aria-pressed={sound}
-            onClick={() => setSound(v => !v)}
+            onClick={() => applySound(!sound)}
           >
             警報音{sound ? 'ON' : 'OFF'}
           </button>
           <button
             type="button"
             aria-pressed={voice}
-            onClick={() => setVoice(v => !v)}
+            onClick={() => applyVoice(!voice)}
           >
             読み上げ{voice ? 'ON' : 'OFF'}
           </button>
@@ -3174,6 +3298,225 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
           <a href="#/broadcast">配信画面</a>
           <a href="#/">コンソールへ戻る</a>
         </nav>
+      )}
+      {/* ⚙️ 設定UI。歯車はマウス停止で自動的に消え、OBSキャプチャへ
+          写り込まない。優先順位はURLパラメータ＞保存設定＞既定で、
+          URL指定中の項目は「URL指定中」として変更できない。 */}
+      <button
+        type="button"
+        className={`display-settings-gear${
+          cursorIdle && !settingsOpen ? ' hidden' : ''
+        }`}
+        aria-label="配信画面の設定"
+        aria-expanded={settingsOpen}
+        onClick={() => setSettingsOpen(v => !v)}
+      >
+        ⚙
+      </button>
+      {settingsOpen && (
+        <section className="display-settings" aria-label="配信画面の設定">
+          <header>
+            <strong>配信画面の設定</strong>
+            <button type="button" onClick={() => setSettingsOpen(false)}>
+              閉じる
+            </button>
+          </header>
+          <p className="display-settings-hint">
+            変更は即反映され、このブラウザに保存されます。
+            URLパラメータ指定がある項目はそちらが優先されます。
+          </p>
+          {(
+            [
+              ['voice', '読み上げ', voice, applyVoice],
+              ['sound', '警報音', sound, applySound],
+              [
+                'rotate',
+                'ローテーション',
+                rotate,
+                (v: boolean) => updateSettings({rotate: v}),
+              ],
+              [
+                'guide',
+                '案内・音声状態チップ',
+                guideOn,
+                (v: boolean) => updateSettings({guide: v}),
+              ],
+            ] as const
+          ).map(([key, label, value, apply]) => (
+            <label key={key} className="display-settings-row">
+              <span>
+                {label}
+                {params.has(key) && <small>URL指定中</small>}
+              </span>
+              <input
+                type="checkbox"
+                checked={value}
+                disabled={params.has(key)}
+                onChange={e => apply(e.target.checked)}
+              />
+            </label>
+          ))}
+          <label className="display-settings-row">
+            <span>
+              天気図{params.has('weather') && <small>URL指定中</small>}
+            </span>
+            <select
+              value={weatherSetting}
+              disabled={params.has('weather')}
+              onChange={e =>
+                updateSettings({
+                  weather: e.target.value as 'auto' | 'on' | 'off',
+                })
+              }
+            >
+              <option value="auto">自動（待機・気象系のみ）</option>
+              <option value="on">常時重ねる</option>
+              <option value="off">出さない</option>
+            </select>
+          </label>
+          <label className="display-settings-row">
+            <span>地図層{params.has('layer') && <small>URL指定中</small>}</span>
+            <select
+              value={mapLayer}
+              disabled={params.has('layer')}
+              onChange={e => applyLayer(e.target.value as MapLayer)}
+            >
+              {MAP_LAYERS.map(layer => (
+                <option key={layer} value={layer}>
+                  {MAP_LAYER_LABEL[layer]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="display-settings-row">
+            <span>
+              画面形式{params.has('layout') && <small>URL指定中</small>}
+            </span>
+            <select
+              value={layout}
+              disabled={params.has('layout')}
+              onChange={e =>
+                updateSettings({
+                  layout: e.target.value as BroadcastSettings['layout'],
+                })
+              }
+            >
+              {DISPLAY_LAYOUTS.map(value => (
+                <option key={value} value={value}>
+                  {value}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="display-settings-row">
+            <span>
+              テスト表示{params.has('demo') && <small>URL指定中</small>}
+            </span>
+            <select
+              value={screen}
+              disabled={params.has('demo')}
+              onChange={e => {
+                const value = e.target.value;
+                const layer = LAYER_BY_DEMO_KIND[value] ?? 'quake';
+                updateSettings(
+                  params.has('layer') ? {demo: value} : {demo: value, layer},
+                );
+                if (!params.has('layer')) setMapLayer(layer);
+              }}
+            >
+              <option value="">なし（実データ）</option>
+              <option value="standby">待機画面</option>
+              <option value="break">休憩画面</option>
+              <option value="ending">終了画面</option>
+              {KINDS.map(kind => (
+                <option key={kind} value={kind}>
+                  {KIND_LABEL[kind] ?? kind}（{kind}）
+                </option>
+              ))}
+            </select>
+          </label>
+          {screen && !params.has('demo') && (
+            <button
+              type="button"
+              className="display-settings-clear-demo"
+              onClick={() => {
+                // 🧪 demoに合わせて変えた地図層も震度分布へ戻す。
+                if (params.has('layer')) {
+                  updateSettings({demo: ''});
+                } else {
+                  updateSettings({demo: '', layer: 'quake'});
+                  setMapLayer('quake');
+                }
+              }}
+            >
+              テスト表示を解除
+            </button>
+          )}
+          <label className="display-settings-row">
+            <span>
+              メモ（上部表示）{params.has('note') && <small>URL指定中</small>}
+            </span>
+            <input
+              type="text"
+              value={note}
+              disabled={params.has('note')}
+              maxLength={200}
+              placeholder="例: まもなく開始"
+              onChange={e => updateSettings({note: e.target.value})}
+            />
+          </label>
+          <label className="display-settings-row">
+            <span>
+              配信URL表示{params.has('url') && <small>URL指定中</small>}
+            </span>
+            <input
+              type="text"
+              value={streamUrl}
+              disabled={params.has('url')}
+              maxLength={200}
+              placeholder="例: youtube.com/@…"
+              onChange={e => updateSettings({url: e.target.value})}
+            />
+          </label>
+          <label className="display-settings-row">
+            <span>
+              読み上げ速度{params.has('rate') && <small>URL指定中</small>}
+            </span>
+            <input
+              type="number"
+              value={voiceRate}
+              disabled={params.has('rate')}
+              min={0.1}
+              max={10}
+              step={0.1}
+              onChange={e =>
+                updateSettings({rate: parseVoiceRate(e.target.value)})
+              }
+            />
+          </label>
+          <button
+            type="button"
+            className="display-settings-reset"
+            onClick={() => {
+              try {
+                localStorage.removeItem(SETTINGS_KEY);
+              } catch {
+                /* ⚙️ 保存できない環境では画面内だけ初期化する。 */
+              }
+              settingsRef.current = {};
+              setSettings({});
+              if (!params.has('voice')) setVoice(broadcast);
+              if (!params.has('sound')) setSound(broadcast);
+              if (!params.has('layer')) {
+                setMapLayer(
+                  LAYER_BY_DEMO_KIND[params.get('demo') ?? ''] ?? 'quake',
+                );
+              }
+            }}
+          >
+            保存設定を初期化
+          </button>
+        </section>
       )}
       <div className="display-disclaimer">
         ATLASは非公式の情報集約です。避難判断には公式発表を確認してください。
