@@ -708,7 +708,16 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
   const [loaded, setLoaded] = useState(false);
   const [lastSuccessAt, setLastSuccessAt] = useState<number | null>(null);
   const [now, setNow] = useState(() => new Date());
-  const params = useMemo(displayParams, []);
+  /* 🧪 URLパラメータはhash変更でも即反映する。#/broadcast を開いた
+     ままアドレスバーで ?demo=eew 等を足す・変える使い方でも効くよう、
+     初回読み取りだけで固定しない。
+   */
+  const [params, setParams] = useState(displayParams);
+  useEffect(() => {
+    const onHash = () => setParams(displayParams());
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
   const demo = useMemo(() => demoEvent(params.get('demo') ?? ''), [params]);
   const rotate = params.get('rotate') !== '0';
   // 🌋 配信画面の既定は地震ライブ形式（左リスト＋天気図重ね
@@ -766,6 +775,87 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
   voiceRef.current = voice;
   const soundRef = useRef(sound);
   soundRef.current = sound;
+  /* 🧪 パラメータ変更への追従。手動トグルはパラメータが変わるまで
+     保持し、voice/sound/layer/demo がURLで変わった時だけ上書きする。
+   */
+  const paramSyncRef = useRef({
+    voice: params.get('voice'),
+    sound: params.get('sound'),
+    layer: params.get('layer'),
+    demo: params.get('demo'),
+  });
+  useEffect(() => {
+    const prev = paramSyncRef.current;
+    const next = {
+      voice: params.get('voice'),
+      sound: params.get('sound'),
+      layer: params.get('layer'),
+      demo: params.get('demo'),
+    };
+    if (next.voice !== prev.voice && next.voice !== null) {
+      setVoice(next.voice !== '0');
+    }
+    if (next.sound !== prev.sound && next.sound !== null) {
+      setSound(next.sound !== '0');
+    }
+    if (next.layer !== prev.layer) {
+      if (MAP_LAYERS.includes(next.layer as MapLayer)) {
+        setMapLayer(next.layer as MapLayer);
+      }
+    } else if (next.demo !== prev.demo && !next.layer) {
+      const layerByKind: Record<string, MapLayer> = {
+        tsunami: 'tsunami',
+        typhoon: 'typhoon',
+        volcano: 'volcano',
+        river: 'river',
+        flood: 'river',
+        dam: 'river',
+        evacuation: 'evacuation',
+        'power-outage': 'outage',
+        'road-closure': 'transport',
+        'traffic-anomaly': 'transport',
+        'telecom-outage': 'transport',
+        'global-alert': 'world',
+      };
+      setMapLayer(layerByKind[next.demo ?? ''] ?? 'quake');
+    }
+    paramSyncRef.current = next;
+  }, [params]);
+  /* 🔊 音声解禁状態。ブラウザの自動再生制限でAudioContextが
+     suspendedの間は警報音が鳴らないため、状態を画面に出し、
+     最初のクリック/キー操作で解禁する。OBSブラウザソースは
+     音声自動再生が許可されるため通常は最初からrunningになる。
+   */
+  const [audioUnlocked, setAudioUnlocked] = useState(false);
+  useEffect(() => {
+    const unlock = () => {
+      try {
+        audioCtx ??= new AudioContext();
+        void audioCtx.resume().then(() => {
+          setAudioUnlocked(audioCtx?.state === 'running');
+        });
+      } catch {
+        /*
+         * 🖥️ 音が出せない環境でも画面表示は続ける。
+         */
+      }
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.resume();
+        window.speechSynthesis.getVoices();
+      }
+    };
+    const check = () => {
+      if (audioCtx?.state === 'running') setAudioUnlocked(true);
+    };
+    window.addEventListener('pointerdown', unlock);
+    window.addEventListener('keydown', unlock);
+    const timer = setInterval(check, 2000);
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+      clearInterval(timer);
+    };
+  }, []);
   const rootRef = useRef<HTMLDivElement>(null);
   const goFullscreenRef = useRef<() => Promise<void>>(async () => undefined);
   const openPipRef = useRef<() => Promise<void>>(async () => undefined);
@@ -801,6 +891,32 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
   );
   const speakRef = useRef(speak);
   speakRef.current = speak;
+  /* 🧪 demo表示は音の確認も兼ねる。demo種別が変わるたびに一度だけ、
+     警報音と読み上げをトグル設定どおりに鳴らす。自動再生制限で
+     鳴らなかった場合は、解禁（クリック/キー）後に鳴らし直す。
+   */
+  const demoSoundRef = useRef<string>('');
+  useEffect(() => {
+    if (!demo) {
+      demoSoundRef.current = '';
+      return;
+    }
+    const key = `${demo.kind}:${audioUnlocked ? 'unlocked' : 'locked'}`;
+    if (demoSoundRef.current === key) return;
+    demoSoundRef.current = key;
+    // 💡 URLで明示されたON/OFFを優先する（トグル同期の反映待ちでも
+    // voice=0 / sound=0 を破らない）。
+    const soundOn = params.has('sound')
+      ? params.get('sound') !== '0'
+      : soundRef.current;
+    const voiceOn = params.has('voice')
+      ? params.get('voice') !== '0'
+      : voiceRef.current;
+    if (soundOn) playAlertSound(demo);
+    if (voiceOn) {
+      speakRef.current(`テスト表示です。${demo.title}。`, true);
+    }
+  }, [demo, audioUnlocked, params]);
   useEffect(() => {
     if (!subtitle) return;
     const timer = setTimeout(() => setSubtitle(''), 8000);
@@ -985,8 +1101,15 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 't' || e.key === 'T') {
-        playTimeSignal();
-        speakRef.current('ATLAS音声テストです。');
+        // 💡 音声テストもトグル設定どおり。OFFのものは鳴らさない。
+        if (soundRef.current) playTimeSignal();
+        if (voiceRef.current) {
+          speakRef.current('ATLAS音声テストです。');
+        } else {
+          setSubtitle(
+            `音声テスト: 警報音${soundRef.current ? 'ON' : 'OFF'}・読み上げOFF`,
+          );
+        }
       } else if (e.key === 'm' || e.key === 'M') {
         setNationwide(v => !v);
       } else if (e.key === 'f' || e.key === 'F') {
@@ -2911,6 +3034,14 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
       )}
       {note && <div className="display-note">{note}</div>}
       {streamUrl && <div className="display-stream-url">{streamUrl}</div>}
+      {broadcast && params.get('guide') !== '0' && (
+        <div className="display-audio-status" role="status">
+          警報音{sound ? 'ON' : 'OFF'}・読み上げ{voice ? 'ON' : 'OFF'}
+          {(sound || voice) && !audioUnlocked
+            ? '（音声はクリックで有効化）'
+            : ''}
+        </div>
+      )}
 
       {eew && !liveLayout && (
         <div className="display-eew" role="alert">

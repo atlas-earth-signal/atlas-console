@@ -771,6 +771,13 @@ body {
   border-radius: 0.6vmin; padding: 0.45vmin 0.9vmin;
   font-size: clamp(11px, 1.6vmin, 20px); color: #b9cbdd;
 }
+/* 🔊 音声状態チップ。voice/soundパラメータと解禁状態を見える化する。 */
+.display-audio-status {
+  position: absolute; left: calc(320px + 3.2vmin); bottom: 23vmin; z-index: 4;
+  background: rgba(0, 0, 0, 0.85); border: 1px solid #555;
+  border-radius: 0.6vmin; padding: 0.45vmin 0.9vmin;
+  font-size: clamp(11px, 1.5vmin, 18px); color: #d7e3ef;
+}
 
 /*
  * 🌦️ 警報バナーは長文でも画面を覆いすぎないよう2行までに収める
