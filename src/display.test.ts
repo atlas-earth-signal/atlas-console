@@ -24,6 +24,9 @@ import {
   nowcastFrames,
   nowcastTimeLabel,
   quakeBannerText,
+  showWeatherChart,
+  pointInRings,
+  railMagnitudeText,
   waveRadiiKm,
   dedupeQuakes,
   depthText,
@@ -690,5 +693,52 @@ describe('all-kind reference design', () => {
     }
     expect(LAYER_LEGEND.volcano).toHaveLength(5);
     expect(LAYER_LEGEND.tsunami.length).toBeGreaterThan(0);
+  });
+
+  test('weather chart stays off quake and alert screens', () => {
+    const base = {
+      liveLayout: true,
+      eew: false,
+      mapLayer: 'quake',
+      refKind: null,
+      screen: '',
+      explicit: false,
+    };
+    // 🌋 地震画面（焦点なし・refQuake表示）では出さない。
+    expect(showWeatherChart(base)).toBe(false);
+    expect(showWeatherChart({...base, refKind: 'tsunami'})).toBe(false);
+    expect(showWeatherChart({...base, refKind: 'volcano'})).toBe(false);
+    expect(showWeatherChart({...base, eew: true, refKind: 'warning'})).toBe(
+      false,
+    );
+    // 🌦️ 気象系の焦点と待機画面、明示指定でのみ出す。
+    expect(showWeatherChart({...base, refKind: 'warning'})).toBe(true);
+    expect(showWeatherChart({...base, refKind: 'typhoon'})).toBe(true);
+    expect(showWeatherChart({...base, screen: 'standby'})).toBe(true);
+    expect(showWeatherChart({...base, explicit: true})).toBe(true);
+    expect(
+      showWeatherChart({...base, mapLayer: 'rain', refKind: 'warning'}),
+    ).toBe(false);
+  });
+
+  test('pointInRings keeps badges on land', () => {
+    const rings: [number, number][][] = [
+      [
+        [140, 35],
+        [141, 35],
+        [141, 36],
+        [140, 36],
+        [140, 35],
+      ],
+    ];
+    expect(pointInRings(140.5, 35.5, rings)).toBe(true);
+    expect(pointInRings(140.5, 34.5, rings)).toBe(false);
+    expect(pointInRings(139.5, 35.5, rings)).toBe(false);
+  });
+
+  test('rail magnitude is one line without type suffix', () => {
+    expect(railMagnitudeText({magnitude: 4.9})).toBe('M4.9');
+    expect(railMagnitudeText({magnitude: 5})).toBe('M5.0');
+    expect(railMagnitudeText({magnitude: null})).toBe('');
   });
 });

@@ -1188,3 +1188,33 @@ body {
 .display-ref-row > strong.display-ref-long { font-size: 22px; line-height: 1.35; }
 .display-ref-row > strong.display-ref-xlong { font-size: 19px; line-height: 1.4; }
 .display-ref-row > strong { overflow-wrap: anywhere; }
+
+/* 🖥️ 実機確認の修正（2026-12-23）: バナー・凡例の切れ防止、
+   左レール行高の統一、震源×の発光抑制 */
+.display-ref-banner { max-width: calc(100% - 28px); box-sizing: border-box; }
+.display-ref-banner > strong {
+  display: block; overflow-wrap: anywhere; word-break: normal;
+}
+.display-ref-banner > strong.display-ref-banner-long {
+  font-size: clamp(20px, 3.2vmin, 36px);
+}
+.display-ref-banner > strong.display-ref-banner-xlong {
+  font-size: clamp(17px, 2.7vmin, 30px); line-height: 1.4;
+}
+.display-legend {
+  max-width: calc(100% - 28px); flex-wrap: wrap;
+  justify-content: flex-end; box-sizing: border-box;
+}
+.display-legend span { white-space: nowrap; }
+.display-live-quakes li { min-height: 36px; box-sizing: border-box; }
+.display-live-quake-mag { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.display-live-quake-scale { white-space: nowrap; }
+.display-epicenter path {
+  stroke-width: 5;
+  filter: drop-shadow(0 0 2px rgba(255, 240, 176, 0.8));
+}
+.display-epicenter-wave { stroke-width: 2; opacity: 0.55; }
+@keyframes display-wave {
+  from { transform: scale(0.5); opacity: 0.7; }
+  to { transform: scale(2.4); opacity: 0; }
+}

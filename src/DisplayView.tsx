@@ -37,6 +37,9 @@ import {
   nowcastFrames,
   nowcastTimeLabel,
   quakeBannerText,
+  showWeatherChart,
+  pointInRings,
+  railMagnitudeText,
   waveRadiiKm,
   type NowcastFrame,
   dedupeQuakes,
@@ -936,12 +939,16 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
   useEffect(() => {
     if (!rotate) return;
     const panelTimer = setInterval(() => setPanel(v => v + 1), 18_000);
-    const mapTimer = setInterval(() => setNationwide(v => !v), 30_000);
+    // 🌋 配信画面（live）は震源周辺表示を維持し、全国表示へ
+    // 自動で切り替えない（Mキーでの手動切替は可能）。
+    const mapTimer = liveLayout
+      ? undefined
+      : setInterval(() => setNationwide(v => !v), 30_000);
     return () => {
       clearInterval(panelTimer);
-      clearInterval(mapTimer);
+      if (mapTimer) clearInterval(mapTimer);
     };
-  }, [rotate]);
+  }, [rotate, liveLayout]);
   useEffect(() => {
     if (alert) setNationwide(false);
   }, [alert]);
@@ -1072,13 +1079,13 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
         ? {minLon: -180, maxLon: 180, minLat: -60, maxLat: 75}
         : eew
           ? fitRange(eew, prefLabels)
-          : nationwide ||
-              // 🌋 地震ライブ形式は平常時全国表示。速報中だけ寄る。
-              (liveLayout && !alert && !telop && !demo)
+          : nationwide
             ? liveLayout
               ? {minLon: 128.5, maxLon: 150.5, minLat: 30.0, maxLat: 47.0}
               : JAPAN_RANGE
-            : fitRange(demo ?? alert ?? focus, prefLabels),
+            : // 🌋 地震画面は平常時も震源周辺へ寄せる（全国表示は
+              // Mキー・ローテーションの明示切替時のみ）。
+              fitRange(demo ?? alert ?? focus ?? mapQuake, prefLabels),
     [
       mapLayer,
       nationwide,
@@ -1089,6 +1096,7 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
       telop,
       eew,
       demo,
+      mapQuake,
     ],
   );
   /*
@@ -1441,37 +1449,82 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
   // 🗺️ 焦点イベントの対象都道府県（警報等の対象県強調用）。
   const targetPrefSet = targetPrefectures(refEvent);
 
-  // 🌋 震源に近い県バッジの退避位置。周囲8方向の候補から、
-  // 他の震度バッジ位置と最も離れるものを選ぶ（熊本バッジが
-  // 宮崎バッジへ寄って重なるのを防ぐ）。
-  const badgePoint = (base: {x: number; y: number}, pref: string) => {
-    if (!epicenter) return base;
+  // 🌋 震度バッジの配置。県ラベル位置を基本とし、震源に近い
+  // 場合だけ小さくずらす。候補は自県ポリゴンの内側に限るため、
+  // 海上へ飛ぶことはない。陸上に置けない県はバッジを出さない。
+  const inverseProject = (x: number, y: number): [number, number] => {
+    const cosLat = Math.cos(
+      (((range.minLat + range.maxLat) / 2) * Math.PI) / 180,
+    );
+    const lonSpan = (range.maxLon - range.minLon) * cosLat;
+    const latSpan = range.maxLat - range.minLat;
+    const scale = Math.min(MAP_W / lonSpan, MAP_H / latSpan);
+    const offsetX = (MAP_W - lonSpan * scale) / 2;
+    const offsetY = (MAP_H - latSpan * scale) / 2;
+    return [
+      range.minLon + (x - offsetX) / (cosLat * scale),
+      range.maxLat - (y - offsetY) / scale,
+    ];
+  };
+  const badgePoint = (
+    base: {x: number; y: number},
+    pref: string,
+  ): {x: number; y: number} | null => {
+    const shape = prefPaths.find(p => p.name === pref);
+    const onLand = (pt: {x: number; y: number}) => {
+      if (!shape) return true;
+      const [lon, lat] = inverseProject(pt.x, pt.y);
+      return pointInRings(lon, lat, shape.rings);
+    };
+    // 🗺️ ラベル位置が海上（長崎・鹿児島等）の県は、県内の
+    // 陸地でラベルに最も近い点を探してバッジを置く。
+    const landNearBase = (): {x: number; y: number} | null => {
+      let found: {x: number; y: number} | null = null;
+      let foundDist = Infinity;
+      for (let dx = -132; dx <= 132; dx += 12) {
+        for (let dy = -132; dy <= 132; dy += 12) {
+          const cand = {x: base.x + dx, y: base.y + dy};
+          const d = Math.hypot(dx, dy);
+          if (d >= foundDist || !onLand(cand)) continue;
+          found = cand;
+          foundDist = d;
+        }
+      }
+      return found;
+    };
+    if (!epicenter) return onLand(base) ? base : landNearBase();
     const dist = Math.hypot(base.x - epicenter.x, base.y - epicenter.y);
-    if (dist >= 84) return base;
+    if (dist >= 56) return onLand(base) ? base : landNearBase();
     const others = [...intensityByPref.keys()]
       .filter(name => name !== pref)
       .map(name => prefLabels.get(name))
       .filter((label): label is [number, number] => Boolean(label))
       .map(label => project(label[0], label[1]));
-    let best = base;
+    let best: {x: number; y: number} | null = null;
     let bestScore = -1;
-    for (let i = 0; i < 8; i++) {
-      const angle = (Math.PI / 4) * i + Math.PI / 8;
-      const cand = {
-        x: epicenter.x + Math.cos(angle) * 88,
-        y: epicenter.y + Math.sin(angle) * 88,
-      };
-      const score = others.length
-        ? Math.min(...others.map(o => Math.hypot(cand.x - o.x, cand.y - o.y)))
-        : 999;
-      // 💡 同点なら西〜南西（海側）を優先する。
-      const bonus = cand.x < epicenter.x ? 6 : 0;
-      if (score + bonus > bestScore) {
-        bestScore = score + bonus;
-        best = cand;
+    for (const radius of [52, 40, 64]) {
+      for (let i = 0; i < 12; i++) {
+        const angle = (Math.PI / 6) * i;
+        const cand = {
+          x: base.x + Math.cos(angle) * radius,
+          y: base.y + Math.sin(angle) * radius,
+        };
+        if (!onLand(cand)) continue;
+        const epiDist = Math.hypot(cand.x - epicenter.x, cand.y - epicenter.y);
+        if (epiDist < 40) continue;
+        const otherDist = others.length
+          ? Math.min(...others.map(o => Math.hypot(cand.x - o.x, cand.y - o.y)))
+          : 999;
+        const score = Math.min(epiDist, otherDist);
+        if (score > bestScore) {
+          bestScore = score;
+          best = cand;
+        }
       }
+      if (best) break;
     }
-    return best;
+    if (best) return best;
+    return onLand(base) ? base : landNearBase();
   };
   const weekday = '日月火水木金土'[now.getDay()];
   const clock = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}/${String(now.getDate()).padStart(2, '0')}(${weekday}) ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
@@ -1591,8 +1644,8 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
                       {kindShortLabel(e.kind)}
                     </span>
                   )}
-                  <span>
-                    {q ? (magnitudeText(q) ?? '').replace(/・.*$/, '') : ''}
+                  <span className="display-live-quake-mag">
+                    {q ? railMagnitudeText(q) : ''}
                   </span>
                 </li>
               ))}
@@ -1611,10 +1664,14 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
           </aside>
         )}
         <section className="display-map" aria-label="震度分布図">
-          {liveLayout &&
-            !eew &&
-            mapLayer !== 'rain' &&
-            (!refEvent || kindGroup(refEvent.kind).group === '気象系') &&
+          {showWeatherChart({
+            liveLayout,
+            eew: Boolean(eew),
+            mapLayer,
+            refKind: refEvent?.kind ?? null,
+            screen,
+            explicit: params.get('weather') === '1',
+          }) &&
             weatherChart && (
               <img
                 className="display-weather-chart"
@@ -1965,6 +2022,7 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
                 if (!label) return null;
                 const base = project(label[0], label[1]);
                 const p = badgePoint(base, pref);
+                if (!p) return null;
                 return (
                   <g key={pref} className="display-shindo-badge">
                     <rect
@@ -2009,9 +2067,10 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
                 ) {
                   return null;
                 }
-                const pt = intensityByPref.has(pref.name)
-                  ? badgePoint(base, pref.name)
-                  : base;
+                const pt =
+                  (intensityByPref.has(pref.name)
+                    ? badgePoint(base, pref.name)
+                    : base) ?? base;
                 return (
                   <text
                     key={`name-${pref.name}`}
@@ -2030,16 +2089,20 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
                   className="display-epicenter-wave"
                   cx={epicenter.x}
                   cy={epicenter.y}
-                  r={18}
+                  r={10}
                 />
                 <circle
                   className="display-epicenter-wave delay"
                   cx={epicenter.x}
                   cy={epicenter.y}
-                  r={18}
+                  r={10}
                 />
                 {/* 🧪 テスト表示でも震源は赤×のみ（青輪は重なるため出さない）。 */}
-                <EpicenterMark x={epicenter.x} y={epicenter.y} size={17} />
+                <EpicenterMark
+                  x={epicenter.x}
+                  y={epicenter.y}
+                  size={eew ? 14 : 12}
+                />
               </g>
             )}
           </svg>
@@ -2305,7 +2368,17 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
                 </div>
               </aside>
               <div className="display-ref-banner quake">
-                <strong>{quakeBannerText(refQuake)}</strong>
+                <strong
+                  className={
+                    quakeBannerText(refQuake).length > 64
+                      ? 'display-ref-banner-xlong'
+                      : quakeBannerText(refQuake).length > 42
+                        ? 'display-ref-banner-long'
+                        : undefined
+                  }
+                >
+                  {quakeBannerText(refQuake)}
+                </strong>
               </div>
             </>
           )}
@@ -2394,7 +2467,17 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
                 }
               >
                 <span>{refBanner(refEvent).head}</span>
-                <strong>{refBanner(refEvent).main}</strong>
+                <strong
+                  className={
+                    refBanner(refEvent).main.length > 64
+                      ? 'display-ref-banner-xlong'
+                      : refBanner(refEvent).main.length > 42
+                        ? 'display-ref-banner-long'
+                        : undefined
+                  }
+                >
+                  {refBanner(refEvent).main}
+                </strong>
               </div>
             </>
           )}

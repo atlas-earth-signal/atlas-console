@@ -338,6 +338,60 @@ export function quakeBannerText(e: EventDto | null): string {
 }
 
 /**
+ * 🌦️ 天気図レイヤーを出してよい画面か。地震・EEW・津波等の
+ * 警報系では濃灰色地図を正とし、天気図は待機画面と気象系の
+ * 焦点表示だけに限定する（weather=1 の明示指定は例外）。
+ */
+export function showWeatherChart(opts: {
+  liveLayout: boolean;
+  eew: boolean;
+  mapLayer: string;
+  refKind: string | null;
+  screen: string;
+  explicit: boolean;
+}): boolean {
+  if (!opts.liveLayout || opts.eew || opts.mapLayer === 'rain') return false;
+  if (opts.explicit) return true;
+  if (opts.screen === 'standby') return true;
+  return opts.refKind !== null && kindGroup(opts.refKind).group === '気象系';
+}
+
+/**
+ * 🗺️ 点が都道府県ポリゴン（経緯度リング群）の内側にあるか。
+ * 震度バッジを海上へ置かないための判定に使う。
+ */
+export function pointInRings(
+  lon: number,
+  lat: number,
+  rings: [number, number][][],
+): boolean {
+  for (const ring of rings) {
+    let inside = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const [xi, yi] = ring[i]!;
+      const [xj, yj] = ring[j]!;
+      if (
+        yi > lat !== yj > lat &&
+        lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi
+      ) {
+        inside = !inside;
+      }
+    }
+    if (inside) return true;
+  }
+  return false;
+}
+
+/**
+ * 🌋 左レール用の規模表記。mb等の種別は省き、1行に収める。
+ */
+export function railMagnitudeText(e: {magnitude?: number | null}): string {
+  return typeof e.magnitude === 'number' && Number.isFinite(e.magnitude)
+    ? `M${e.magnitude.toFixed(1)}`
+    : '';
+}
+
+/**
  * 🌊 津波区分の日本語表示。
  */
 export const TSUNAMI_LABEL: Record<string, string> = {
@@ -1203,9 +1257,12 @@ export function fitRange(
   }
   const padLon = (maxLon - minLon) * 0.12;
   const padLat = (maxLat - minLat) * 0.12;
+  // 🌋 地震画面は右パネルが地図右側を覆うため、東側へ余白を
+  // 多く取り、震源と震度区域がパネルの下へ入らないようにする。
+  const padEast = focus.kind === 'quake' ? (maxLon - minLon) * 0.45 : padLon;
   let range = {
     minLon: minLon - padLon,
-    maxLon: maxLon + padLon,
+    maxLon: maxLon + padEast,
     minLat: minLat - padLat,
     maxLat: maxLat + padLat,
   };
