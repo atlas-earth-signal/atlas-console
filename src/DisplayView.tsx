@@ -79,6 +79,7 @@ import {
   prefIntensity,
   severityRankOf,
   speechText,
+  staleAgeText,
   streamTitle,
   summarize,
   type DisplayRange,
@@ -1814,8 +1815,8 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
       {broadcast && (
         <header className={`display-broadcast-bar level-${level.level}`}>
           <span className="display-broadcast-live">
-            {lastSuccessAt !== null && now.getTime() - lastSuccessAt > 90_000
-              ? '● 更新停止中'
+            {staleAgeText(lastSuccessAt, now.getTime())
+              ? `● ${staleAgeText(lastSuccessAt, now.getTime())}`
               : '● LIVE'}
           </span>
           <strong>ATLAS 地震・災害ライブ</strong>
@@ -2376,8 +2377,8 @@ export function DisplayView({broadcast = false}: {broadcast?: boolean}) {
           <div className="display-clock">
             <div>
               {clock}
-              {lastSuccessAt !== null && now.getTime() - lastSuccessAt > 90_000
-                ? ' 更新停止中'
+              {staleAgeText(lastSuccessAt, now.getTime())
+                ? ` ${staleAgeText(lastSuccessAt, now.getTime())}`
                 : ''}
             </div>
             <div>{newYearCountdown(now)}</div>

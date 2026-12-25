@@ -5,7 +5,9 @@
 A web console for disaster and infrastructure information. It provides a
 monitoring dashboard, maps, an always-on display, and an
 earthquake-live-style broadcast screen (list on the left, weather-chart
-overlay map, banner at the bottom).
+overlay map, banner at the bottom). When fetching stalls for over
+90 seconds, the broadcast bar and map clock show how long ago the last
+successful fetch was, so the age of the displayed data is visible.
 
 ## Usage
 

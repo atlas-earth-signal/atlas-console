@@ -1742,6 +1742,30 @@ export function elapsedText(
 }
 
 /**
+ * 🖥️ 更新停止の表示文。最終取得成功から90秒を超えたら、表示中
+ * データの古さ（最終取得からの経過）を併記して、停止の有無だけで
+ * なく鮮度も判断できるようにする。90秒以内・未取得はnull。
+ */
+export function staleAgeText(
+  lastSuccessAt: number | null,
+  nowMs: number,
+): string | null {
+  if (lastSuccessAt === null) return null;
+  const ageMs = nowMs - lastSuccessAt;
+  if (!Number.isFinite(ageMs) || ageMs <= 90_000) return null;
+  const min = Math.floor(ageMs / 60_000);
+  if (min < 60) return `更新停止中（最終取得 ${min}分前）`;
+  const hours = Math.floor(min / 60);
+  if (hours < 24) {
+    const rest = min % 60;
+    return rest === 0
+      ? `更新停止中（最終取得 ${hours}時間前）`
+      : `更新停止中（最終取得 ${hours}時間${rest}分前）`;
+  }
+  return `更新停止中（最終取得 ${Math.floor(hours / 24)}日前）`;
+}
+
+/**
  * 🌋 その他情報パネル用。地震・警戒情報以外（台風・火山・停電・
  * 交通など）の直近24時間の動きを新しい順に並べる。
  */

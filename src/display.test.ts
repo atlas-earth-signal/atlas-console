@@ -48,6 +48,7 @@ import {
   pickFocus,
   prefIntensity,
   speechText,
+  staleAgeText,
   summarize,
 } from './display.ts';
 
@@ -1005,5 +1006,25 @@ describe('broadcast demo settings persistence', () => {
     );
     expect(reloaded).toEqual({voice: false});
     expect(resolveDemoScreen(null, reloaded)).toBe('');
+  });
+});
+
+describe('staleAgeText', () => {
+  test('fresh or unknown data shows no stale label', () => {
+    expect(staleAgeText(null, 1_000_000)).toBeNull();
+    expect(staleAgeText(1_000_000, 1_000_000)).toBeNull();
+    expect(staleAgeText(1_000_000, 1_090_000)).toBeNull();
+  });
+
+  test('stale data carries the age of the last successful fetch', () => {
+    expect(staleAgeText(0, 91_000)).toBe('更新停止中（最終取得 1分前）');
+    expect(staleAgeText(0, 59 * 60_000)).toBe('更新停止中（最終取得 59分前）');
+    expect(staleAgeText(0, 60 * 60_000)).toBe('更新停止中（最終取得 1時間前）');
+    expect(staleAgeText(0, 125 * 60_000)).toBe(
+      '更新停止中（最終取得 2時間5分前）',
+    );
+    expect(staleAgeText(0, 49 * 3_600_000)).toBe(
+      '更新停止中（最終取得 2日前）',
+    );
   });
 });
