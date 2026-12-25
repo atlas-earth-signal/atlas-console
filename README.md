@@ -82,6 +82,8 @@ npm run verify
 
 Build output goes to `dist/`. Node.js 22 or later is required.
 
+Dependency updates and rollback: see [docs/dependencies.md](docs/dependencies.md).
+
 ## License
 
 MIT License (see `LICENSE`).
