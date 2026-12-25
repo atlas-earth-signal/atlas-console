@@ -1,68 +1,76 @@
 # ATLAS Console
 
-災害・インフラ情報のWebコンソールです。監視ダッシュボード、
-地図、常時表示、地震ライブ形式の配信画面（左リスト＋天気図重ね地図＋
-下部バナー）を提供します。
+[English](README.md) | [日本語](README.ja.md)
 
-接続先APIは同一オリジンの `/api` が既定です。別オリジンで使う場合は
-画面内の接続先設定でAPIベースURLを指定してください
-（localStorageに保存されます）。開発時はViteのプロキシで
-`http://127.0.0.1:8787` へ転送します。
+A web console for disaster and infrastructure information. It provides a
+monitoring dashboard, maps, an always-on display, and an
+earthquake-live-style broadcast screen (list on the left, weather-chart
+overlay map, banner at the bottom).
 
-## 配信画面（#/broadcast）のURLパラメータ
+## Usage
 
-OBSブラウザソース等で `#/broadcast?voice=0&weather=1` のように
-指定します。`?` の前の通常クエリ（`/?weather=1#/broadcast`）でも
-読めますが、両方ある場合はhash側が優先されます。開いたまま
-hashのパラメータを変えると即反映されます（voice/sound/layer/demo
-を含む）。
+The API endpoint defaults to `/api` on the same origin. To use a
+different origin, set the API base URL in the connection settings in the
+UI (stored in localStorage). During development, Vite proxies requests
+to `http://127.0.0.1:8787`.
 
-| パラメータ | 値 | 既定 | 意味 |
+## Broadcast screen (`#/broadcast`) URL parameters
+
+Specify parameters like `#/broadcast?voice=0&weather=1`, for example in
+an OBS browser source. A normal query before the `?`
+(`/?weather=1#/broadcast`) is also read, but when both are present the
+hash side wins. Changing hash parameters while the page is open applies
+immediately (including voice/sound/layer/demo).
+
+| Parameter | Value | Default | Meaning |
 | --- | --- | --- | --- |
-| `voice` | `0`でOFF、それ以外ON | 配信画面ON／常時表示OFF | 読み上げ（字幕も連動） |
-| `sound` | `0`でOFF、それ以外ON | 配信画面ON／常時表示OFF | 警報音・時報 |
-| `rotate` | `0`でOFF、それ以外ON | ON | 情報パネル巡回（常時表示は全国／焦点の地図巡回も）。配信画面（live）は地図範囲を表示中イベントへ固定し、巡回で別地域へ飛ばない |
-| `note` | 文字列 | なし | 画面上部へ出す一言（長文は省略表示） |
-| `url` | 文字列 | なし | 画面右下へ出す配信URL等の文字列（リンクにはならない） |
-| `demo` | 種別名／`standby`／`break`／`ending` | なし | 全34種別のテスト表示（例 `demo=eew`）。`standby`等は待機・休憩・終了画面。種別に合う地図層で開き、警報音・読み上げも設定どおり一度鳴らす。設定パネルで選んだ分は保存され再読み込み後も続く（下記） |
-| `layer` | `quake` `outage` `alert` `rain` `typhoon` `tsunami` `volcano` `river` `evacuation` `transport` `heat` `world` | `quake`（demo指定時は種別に合う層） | 地図層。不正な値は無視される |
-| `layout` | `live` `standard` `map` `info` `chat` `vertical` | 配信画面`live`／常時表示`standard` | 画面形式。不正な値は`standard`相当 |
-| `weather` | `1`で常時重ね、`0`で出さない | 待機画面と気象系の焦点表示のみ | 実況天気図の重ね表示。`1`でも地図範囲・震度分布・震源表示は表示中イベントのまま（背景重ねのみ）。EEW表示中と雨雲層では出ない |
-| `rate` | 数値 | `1` | 読み上げ速度。不正・0以下は等速、0.1〜10へ丸める |
-| `guide` | `0`でOFF、それ以外ON | ON | 案内文と音声状態チップ（警報音／読み上げのON・OFFと解禁状態）。live形式では案内文自体は出ず、チップの表示切替になる |
+| `voice` | `0` = OFF, anything else ON | ON for broadcast screen / OFF for always-on display | Speech readout (subtitles follow) |
+| `sound` | `0` = OFF, anything else ON | ON for broadcast screen / OFF for always-on display | Alert sounds and time signals |
+| `rotate` | `0` = OFF, anything else ON | ON | Information panel rotation (the always-on display also rotates the map between nationwide and focus). The broadcast screen (live) fixes the map extent to the event being shown and does not jump to other regions during rotation |
+| `note` | string | none | A short message shown at the top of the screen (long text is truncated) |
+| `url` | string | none | A string such as a stream URL shown at the bottom right (not a link) |
+| `demo` | kind name / `standby` / `break` / `ending` | none | Test display for all 34 kinds (e.g. `demo=eew`). `standby` etc. are standby / break / ending screens. Opens with the map layer matching the kind, and plays the alert sound and readout once as configured. Selections made in the settings panel are saved and persist across reloads (see below) |
+| `layer` | `quake` `outage` `alert` `rain` `typhoon` `tsunami` `volcano` `river` `evacuation` `transport` `heat` `world` | `quake` (the layer matching the kind when `demo` is set) | Map layer. Invalid values are ignored |
+| `layout` | `live` `standard` `map` `info` `chat` `vertical` | `live` for broadcast screen / `standard` for always-on display | Screen layout. Invalid values behave like `standard` |
+| `weather` | `1` = always overlay, `0` = never | Only on the standby screen and weather-related focus displays | Overlay of the live weather chart. Even with `1`, the map extent, intensity distribution, and hypocenter display stay with the event being shown (background overlay only). Not shown during EEW display or on the rain-cloud layer |
+| `rate` | number | `1` | Speech rate. Invalid or non-positive values mean normal speed; clamped to 0.1–10 |
+| `guide` | `0` = OFF, anything else ON | ON | Guide text and audio status chips (alert sound / readout ON/OFF and unlock state). In the live layout the guide text itself is not shown; this toggles the chips |
 
-画面右上の歯車ボタン（マウス停止で自動的に消えます。Sキーでも
-開閉）からも同じ項目を設定できます。設定はlocalStorageへ保存され
-再読み込み後も保持されます。優先順位は
-**URLパラメータ ＞ 保存設定 ＞ 既定値** で、URL指定中の項目は
-設定パネルに「URL指定中」と出て変更できません。手動トグルや
-Lキー（地図層切替）での変更も保存設定へ反映されます。
+The same items can be set from the gear button at the top right of the
+screen (it auto-hides when the mouse stops; the S key also toggles it).
+Settings are saved to localStorage and kept across reloads. Priority is
+**URL parameters > saved settings > defaults**, and items currently set
+via URL show as "set by URL" in the settings panel and cannot be
+changed there. Manual toggles and the L key (map layer switching) also
+update the saved settings.
 
-テスト表示（`demo`）も保存設定として永続化されます。設定
-パネルで選んだ種別（待機・休憩・終了画面を含む）は再読み込み
-後も同じテスト表示で開きます。終わらせる場合は設定パネルで
-「なし（実データ）」を選ぶか「テスト表示を解除」ボタンを使い
-ます。どちらも保存された`demo`自体を消すため、再読み込み後も
-実データのままです（解除時に地図層も震度分布へ戻ります。
-`layer`をURL指定中の場合はその層のままです）。「保存設定を
-初期化」でも保存された`demo`は消えます。
+The test display (`demo`) is also persisted as a saved setting. A kind
+selected in the settings panel (including standby / break / ending
+screens) reopens as the same test display after reload. To end it,
+choose "None (live data)" in the settings panel or use the "Clear test
+display" button. Both delete the saved `demo` itself, so live data
+stays after reload (the map layer also returns to intensity
+distribution when cleared; if `layer` is set via URL, that layer is
+kept). "Reset saved settings" also deletes the saved `demo`.
 
-URLの`?demo=`は保存設定より優先されますが、保存設定自体は
-書き換えません（URL指定中は設定パネルで変更・解除もできま
-せん）。そのためURLから`demo`を外す（hash側と通常クエリ側の
-両方から外す）と、解除にはならず保存されていたテスト表示へ
-戻ります。保存設定を残したまま一時的に実データを出す場合は
-`?demo=`（空文字）を指定します。不正な種別名はテスト表示に
-ならず実データが出ますが、その間も保存設定は上書きされません。
+`?demo=` in the URL takes priority over saved settings but does not
+rewrite them (while set via URL it cannot be changed or cleared in the
+settings panel either). So removing `demo` from the URL (from both the
+hash side and the normal query side) does not clear it; the saved test
+display returns. To show live data temporarily while keeping the saved
+setting, specify `?demo=` (empty string). An invalid kind name does not
+become a test display and live data is shown, but the saved setting is
+not overwritten meanwhile either.
 
-緊急地震速報の詳細（予想震度分布・警報対象地域・震源・規模）は
-認証済みDTOでのみ届きます。同じタブで管理者トークンを設定して
-いれば配信画面・常時表示もそのトークンで取得します。未認証
-（OBSブラウザソース単体など）では概要表示になり、予想震度等は
-「詳細なし」として壊れずに出ます。サーバー側でEEW公開を
-`full`にしている場合は未認証でも詳細が出ます。
+EEW details (forecast intensity distribution, alert target areas,
+hypocenter, magnitude) only arrive in the authenticated DTO. If an
+admin token is set in the same tab, the broadcast screen and always-on
+display fetch with that token too. Unauthenticated (e.g. an OBS browser
+source alone), the display is a summary and forecast intensity etc.
+show as "no details" without breaking. If the server publishes EEW as
+`full`, details show even unauthenticated.
 
-## 開発
+## Development
 
 ```sh
 npm ci
@@ -70,5 +78,8 @@ npm run dev
 npm run verify
 ```
 
-ビルド成果物は `dist/` に出力されます。Node.js 22 以上が必要です。
-ライセンスは MIT です。
+Build output goes to `dist/`. Node.js 22 or later is required.
+
+## License
+
+MIT License (see `LICENSE`).
